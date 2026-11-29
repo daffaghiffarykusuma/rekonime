@@ -16,7 +16,10 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     headless: true,
-    viewport: { width: 1280, height: 720 }
+    viewport: { width: 1280, height: 720 },
+    // Evidence for CI failures, uploaded with the Playwright reports.
+    screenshot: isCI ? 'only-on-failure' : 'off',
+    trace: isCI ? 'retain-on-failure' : 'off'
   },
   webServer: {
     command: `node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${port} --strictPort`,
