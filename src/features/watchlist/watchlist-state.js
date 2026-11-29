@@ -60,7 +60,8 @@ const buildAnimeSnapshot = (anime, { placeholderCover = '', requireCover = true 
   if (requireCover && !cover) return null;
   return {
     id,
-    title: String(anime.title || 'Unknown title'),
+    // A blank title would fail snapshot validation and reject a whole MAL import.
+    title: String(anime.title || '').trim() ? String(anime.title) : 'Unknown title',
     titleEnglish: anime.titleEnglish || '',
     titleJapanese: anime.titleJapanese || '',
     malId: Number.isFinite(Number(anime.malId)) ? Number(anime.malId) : null,

@@ -153,3 +153,22 @@ test('property: import plans for any catalog and watchlist overlap stay valid', 
     assert.equal(plan.summary.updates, overwritten.length);
   }), { numRuns: 300 });
 });
+
+// Found by the property above (CI seed 529810609): one catalog row with a blank
+// title made the whole import plan invalid.
+test('a blank catalog title does not invalidate the import plan', () => {
+  const parseResult = parseMalWatchlistXml(toXml([
+    { malId: 1, title: 'One', status: 'Watching', watched: 1, total: 12, startDate: null, finishDate: null },
+    { malId: 2, title: 'Two', status: 'Completed', watched: 12, total: 12, startDate: null, finishDate: null }
+  ]));
+  const plan = planMalWatchlistImport({
+    parseResult,
+    fullCatalog: [
+      { id: 'one', malId: 1, title: ' ', cover: '', episodeCount: 12 },
+      { id: 'two', malId: 2, title: 'Two', cover: '', episodeCount: 12 }
+    ]
+  });
+  assert.equal(plan.ok, true, JSON.stringify(plan.errors));
+  assert.equal(plan.proposedEntries.find((entry) => entry.id === 'one')?.snapshot?.title, 'Unknown title');
+  assert.equal(plan.proposedEntries.find((entry) => entry.id === 'two')?.snapshot?.title, 'Two');
+});
