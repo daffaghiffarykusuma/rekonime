@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 
 for (const width of [1280, 390]) {
   test(`lasting feedback is deliberate and reversible using a keyboard at ${width}px`, async ({ page }) => {

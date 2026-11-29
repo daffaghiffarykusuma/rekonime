@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, parkPointer } from './fixtures.js';
 import { readFileSync } from 'node:fs';
 import { buildPrivacySafeMalExport } from '../helpers/mal-watchlist-fixture.js';
 
@@ -35,6 +35,7 @@ test('mobile filters, menu, and sidebar work with touch', async ({ browser, base
     localStorage.setItem('rekonime.shortcutsAcknowledged', 'true');
   });
   const page = await context.newPage();
+  await parkPointer(page);
   await page.goto('/');
   await page.waitForFunction(() => document.documentElement.dataset.catalogReady === 'true');
   await expect(page.locator('#quick-filters')).not.toHaveAttribute('inert', '');
@@ -203,6 +204,7 @@ for (const width of [1280, 390]) {
     }, { anime });
     await context.route('https://graphql.anilist.co/**', route => route.fulfill({ json: { data: { Page: { media: [] } } } }));
     const page = await context.newPage();
+    await parkPointer(page);
     await page.goto('/watchlist.html');
     const manage = page.getByText('Manage data', { exact: true });
     const progress = page.locator('#watchlist-grid input[type="number"]');

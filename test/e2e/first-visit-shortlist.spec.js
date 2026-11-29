@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 
 test('first-visit Discovery offers three picks, more on request, and keyboard-accessible rating evidence', async ({ page }) => {
   await page.addInitScript(() => {

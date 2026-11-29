@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 
 test('Skip for now offers keyboard Undo and same-tab recovery without changing saved data', async ({ page, context }) => {
   await page.addInitScript(() => {

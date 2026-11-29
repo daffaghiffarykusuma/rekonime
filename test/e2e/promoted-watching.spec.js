@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 
 const entries = [
   { id: 'older', status: 'watching', progress: 3, updatedAt: 1000, snapshot: { title: 'Older Watching title', stats: { episodeCount: 12 } } },

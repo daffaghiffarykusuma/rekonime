@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 
 const captureRatingLayouts = async (page, card, testInfo) => {
   for (const width of [1280, 390]) {

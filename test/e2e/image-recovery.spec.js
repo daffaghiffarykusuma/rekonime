@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 import { readFileSync } from 'node:fs';
 
 const anime = JSON.parse(readFileSync(new URL('../../data/anime.preview.json', import.meta.url), 'utf8')).anime[0];

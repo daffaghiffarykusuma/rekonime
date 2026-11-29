@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures.js';
 
 test('catalog sheet shares sorting with desktop and preserves filtering and Discovery', async ({ page }) => {
   await page.addInitScript(() => {
