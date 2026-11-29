@@ -2,6 +2,8 @@ node_modules/
 dist/
 coverage/
 test-results/
+playwright-report/
+playwright-report-prod/
 .playwright-cli/
 output/
 .scratch/**/evidence/

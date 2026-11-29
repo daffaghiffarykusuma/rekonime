@@ -1,5 +1,7 @@
+// @ts-check
 import { queueIdleTask } from '../../shared/runtime/runtime-capabilities.ts';
 
+/** @param {() => void} callback */
 const runAfterWindowLoad = (callback) => {
   if (typeof callback !== 'function') return;
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -25,6 +27,14 @@ const removeRetiredStorageKeys = (storage = globalThis.localStorage) => {
   }
 };
 
+/**
+ * @param {{
+ *   timeoutMs?: number,
+ *   loadModules?: () => Promise<unknown> | unknown,
+ *   onReady?: (modules: unknown) => Promise<void> | void,
+ *   onError?: (error: unknown) => void
+ * }} [options]
+ */
 const initDeferredRuntimeServices = ({
   timeoutMs = 2000,
   loadModules,

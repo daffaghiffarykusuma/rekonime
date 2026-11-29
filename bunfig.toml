@@ -1,4 +1,5 @@
 [test]
-coverageThreshold = 0.2
+coverageThreshold = 0.25
+coverageReporter = ["text", "lcov"]
 coverageSkipTestFiles = true
 coveragePathIgnorePatterns = ["test/**"]

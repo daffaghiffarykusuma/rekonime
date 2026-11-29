@@ -1,3 +1,11 @@
+// @ts-check
+/**
+ * @param {HTMLElement | null} element
+ * @param {'healthy' | 'degraded' | 'down'} status
+ * @param {string} title
+ * @param {string} [detail]
+ * @param {string} [meta]
+ */
 const updateStatus = (element, status, title, detail, meta) => {
   if (!element) return;
   element.dataset.status = status;
@@ -19,6 +27,7 @@ const updateStatus = (element, status, title, detail, meta) => {
   }
 };
 
+/** @param {Date | null | undefined} date */
 const formatTime = (date) => {
   if (!date) return '--';
   return new Intl.DateTimeFormat('en-US', {

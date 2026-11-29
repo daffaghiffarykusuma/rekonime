@@ -64,6 +64,7 @@ Run these before opening a PR:
 4. `bun run data:validate`
 5. `bun run test:coverage`
 6. `bun run check:security`
+7. `bun run test:e2e` and `bun run test:e2e:prod` (Playwright, Chromium. Run `bunx playwright install chromium` once.)
 
 Or run the same checks as CI in one command: `bun run check:pr` (needs a clean working tree for the build-clean step, so commit first).
 
@@ -80,8 +81,11 @@ Useful grouped commands:
 - `bun run check:outdated-budget` (dependency update budget + exceptions)
 - `bun run check:unsafe-patterns` (static unsafe API pattern scan)
 - `bun run check:security-headers` (verifies required security headers in `vercel.json`)
+- `bun run check:type-coverage` (type-check ratchet: the list of unchecked `src` files may only shrink)
 
-`bun run test:coverage` uses Bun's native coverage gate from `bunfig.toml`.
+`bun run test:coverage` applies two gates. Bun's `coverageThreshold` in `bunfig.toml` is a per-file floor. `tools/check-coverage-floor.js` enforces an overall floor weighted by line and function counts.
+
+Property-based tests (`*.property.test.ts`, plus `url-sanitizer-fuzz.test.js`) use `fast-check`. On failure they print a seed and a shrunk counterexample. Pass `{ seed, path }` to `fc.assert` to replay one.
 
 Reference docs:
 - CI/local command matrix: `docs/ci-local-matrix.md`

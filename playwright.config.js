@@ -1,11 +1,15 @@
 import { defineConfig } from '@playwright/test';
 
 const port = Number(process.env.REKONIME_E2E_PORT || 4173);
+const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: 'test/e2e',
   testIgnore: /production-smoke\.spec\.js/,
   timeout: 60000,
+  // One retry on CI. Playwright still reports a test that needed it as flaky.
+  retries: isCI ? 1 : 0,
+  reporter: isCI ? [['github'], ['list'], ['html', { open: 'never' }]] : 'list',
   expect: {
     timeout: 10000
   },

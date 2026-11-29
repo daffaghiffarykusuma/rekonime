@@ -267,6 +267,9 @@ test('advanced filters stay actionable while long groups remain progressive', as
 
 test('home renders catalog grid', async ({ page }) => {
   await page.goto('/');
+  // The grid re-renders when the full catalog arrives, so wait for it before
+  // holding on to a card.
+  await page.waitForFunction(() => document.documentElement.dataset.catalogReady === 'true');
   await page.waitForSelector('#anime-grid .anime-card');
   const count = await page.locator('#anime-grid .anime-card').count();
   expect(count).toBeGreaterThan(0);

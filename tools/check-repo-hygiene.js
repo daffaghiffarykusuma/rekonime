@@ -5,6 +5,8 @@ const BLOCKED_PREFIXES = [
   'dist/',
   'coverage/',
   'test-results/',
+  'playwright-report/',
+  'playwright-report-prod/',
   'tools/scraper/__pycache__/',
   'output/'
 ];

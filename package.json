@@ -10,6 +10,7 @@
     "build": "node node_modules/vite/bin/vite.js build && node tools/generate-version.js && node tools/copy-static.js",
     "build:verify": "bun run build && bun run check:build-clean && bun run check:dist-assets && bun run check:runtime-preview && bun run check:dist-size",
     "typecheck": "bunx tsc --noEmit",
+    "check:type-coverage": "node tools/check-type-coverage.js",
     "check:repo-hygiene": "node tools/check-repo-hygiene.js",
     "check:outdated-budget": "node tools/check-outdated-budget.js",
     "check:unsafe-patterns": "node tools/check-unsafe-patterns.js",
@@ -19,7 +20,7 @@
     "check:dist-size": "node tools/check-dist-size-budget.js",
     "check:security": "bun audit && bun run check:outdated-budget && bun run check:unsafe-patterns && bun run check:security-headers",
     "check:quick": "bun run test:unit && bun run test:integration && bun run data:validate",
-    "check:pr": "bun run check:repo-hygiene && bun run typecheck && bun run test:golden && bun run data:validate && bun run test:coverage && bun run build:verify && bun run check:security",
+    "check:pr": "bun run check:repo-hygiene && bun run typecheck && bun run check:type-coverage && bun run test:golden && bun run data:validate && bun run test:coverage && bun run build:verify && bun run check:security && bun run test:e2e && bun run test:e2e:prod",
     "hooks:install": "node tools/install-hooks.js",
     "lh:compare": "node tools/compare-lighthouse.js",
     "preview": "vite preview",
@@ -32,7 +33,7 @@
     "test:golden": "bun tools/run-python.js tools/python_golden_harness.py",
     "test:scraper": "bun tools/run-python.js -m unittest discover -s tools/scraper/tests -p \"test_*.py\"",
     "test:tools": "bun test --preload ./test/setup.js test/unit/python-",
-    "test:coverage": "bun test --coverage --preload ./test/setup.js test/unit test/integration test/contracts test/recommendations.test.js test/stats.test.js",
+    "test:coverage": "bun test --coverage --preload ./test/setup.js test/unit test/integration test/contracts test/recommendations.test.js test/stats.test.js && node tools/check-coverage-floor.js",
     "test:e2e": "playwright test",
     "test:e2e:prod": "bun run build && playwright test --config playwright.prod.config.js",
     "check:build-clean": "node tools/check-build-clean.js",
@@ -55,6 +56,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@types/bun": "^1.4.5",
+    "fast-check": "4.11.0",
     "jsdom": "31.0.1",
     "typescript": "^7.0.2",
     "vite": "8.4.0"

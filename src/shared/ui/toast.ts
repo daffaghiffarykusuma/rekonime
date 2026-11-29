@@ -1,7 +1,25 @@
-// @ts-nocheck
-const timers = new Map();
+type ToastAction = {
+  label: string;
+  onClick?: (toastId: string) => void;
+  href?: string;
+};
 
-const dismissToast = (toastId) => {
+type ToastOptions = {
+  action?: ToastAction | null;
+  actions?: Array<ToastAction | null> | null;
+  type?: string;
+  duration?: number;
+  key?: string;
+};
+
+type ToastFeedback = {
+  undo?: () => void;
+  action?: ToastAction | null;
+} | null | undefined;
+
+const timers = new Map<string, number>();
+
+const dismissToast = (toastId: string) => {
   const toast = document.getElementById(toastId);
   if (!toast) return;
   const timeoutId = timers.get(toastId);
@@ -15,7 +33,7 @@ const dismissToast = (toastId) => {
   }, 250);
 };
 
-const showToast = (message, { action = null, actions = null, type = 'info', duration = 4500, key = '' } = {}) => {
+const showToast = (message: string, { action = null, actions = null, type = 'info', duration = 4500, key = '' }: ToastOptions = {}) => {
   if (typeof document === 'undefined' || !message) return '';
   let region = document.getElementById('toast-region');
   if (!region) {
@@ -28,7 +46,7 @@ const showToast = (message, { action = null, actions = null, type = 'info', dura
   }
 
   const previous = key
-    ? Array.from(region.children).find(toast => toast.dataset.toastKey === key)
+    ? (Array.from(region.children) as HTMLElement[]).find(toast => toast.dataset.toastKey === key)
     : null;
   if (previous) {
     const timeoutId = timers.get(previous.id);
@@ -49,14 +67,16 @@ const showToast = (message, { action = null, actions = null, type = 'info', dura
   const text = document.createElement('span');
   text.textContent = message;
   toast.appendChild(text);
-  const toastActions = (Array.isArray(actions) ? actions : [action]).filter(Boolean);
+  const toastActions = (Array.isArray(actions) ? actions : [action])
+    .filter((item): item is ToastAction => Boolean(item));
   for (const item of toastActions) {
-    if (typeof item.onClick === 'function' && item.label) {
+    const { onClick } = item;
+    if (typeof onClick === 'function' && item.label) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'toast-action';
       button.textContent = item.label;
-      button.addEventListener('click', () => item.onClick(toastId));
+      button.addEventListener('click', () => onClick.call(item, toastId));
       toast.appendChild(button);
     } else if (item.href && item.label) {
       const link = document.createElement('a');
@@ -75,9 +95,10 @@ const showToast = (message, { action = null, actions = null, type = 'info', dura
 
 // Toast options for Watchlist feedback ({ message, action?, undo? }): Undo comes
 // first and gets a longer duration so there is time to reach it.
-const feedbackToastOptions = (feedback) => {
-  const undo = typeof feedback?.undo === 'function'
-    ? { label: 'Undo', onClick: (toastId) => { dismissToast(toastId); feedback.undo(); } }
+const feedbackToastOptions = (feedback: ToastFeedback): ToastOptions => {
+  const undoFeedback = feedback?.undo;
+  const undo: ToastAction | null = typeof undoFeedback === 'function'
+    ? { label: 'Undo', onClick: (toastId) => { dismissToast(toastId); undoFeedback.call(feedback); } }
     : null;
   return {
     actions: [undo, feedback?.action || null],
@@ -86,3 +107,4 @@ const feedbackToastOptions = (feedback) => {
 };
 
 export { dismissToast, feedbackToastOptions, showToast };
+export type { ToastAction, ToastFeedback, ToastOptions };

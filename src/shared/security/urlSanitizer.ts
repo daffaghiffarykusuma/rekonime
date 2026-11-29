@@ -1,5 +1,6 @@
 const HAS_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 const EXPLICIT_RELATIVE_PATH = /^(?:\.{1,2}\/|\/)/;
+const UNSAFE_RELATIVE_CHARS = /[\\\u0000-\u001f\u007f]/;
 
 export interface UrlSanitizerOptions {
   allowRelative?: boolean;
@@ -56,6 +57,15 @@ const sanitizeUrl = (
   if (!HAS_SCHEME.test(value)) {
     if (!allowRelative) return '';
     if (!EXPLICIT_RELATIVE_PATH.test(value)) return '';
+    // URL parsers treat "\" as "/" and drop tabs and newlines, so "/\evil.example"
+    // or "/\t/evil.example" would resolve cross-origin. Keep only same-origin paths.
+    if (UNSAFE_RELATIVE_CHARS.test(value)) return '';
+    try {
+      const base = new URL(baseUrl);
+      if (new URL(value, base).origin !== base.origin) return '';
+    } catch {
+      return '';
+    }
     return value;
   }
 

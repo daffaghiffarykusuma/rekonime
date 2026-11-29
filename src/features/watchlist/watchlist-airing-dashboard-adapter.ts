@@ -1,17 +1,31 @@
-// @ts-nocheck
 import { cancelIdleTask, queueIdleTask } from '../../shared/runtime/runtime-capabilities.ts';
+
+type DashboardController = {
+  update: (input: { entries: unknown; animeItems: unknown; cacheOnly?: boolean }) => Promise<unknown> | unknown;
+};
+type DashboardFactory = (options: Record<string, unknown>) => DashboardController;
+type TaskHandle = ReturnType<typeof queueIdleTask>;
+type Scheduled<T> = T | (() => T);
+
+type AdapterOptions = {
+  cancelTask?: (handle: TaskHandle) => void;
+  controllerOptions?: Record<string, unknown>;
+  logger?: { warn?: (message: string, meta?: Record<string, unknown>) => void } | null;
+  loadDashboardFactory?: () => Promise<DashboardFactory>;
+  queueTask?: (callback: () => Promise<void> | void, options?: { timeout?: number }) => TaskHandle;
+};
 
 const createWatchlistAiringDashboardAdapter = ({
   cancelTask = cancelIdleTask,
   controllerOptions = {},
   logger = null,
   loadDashboardFactory = async () => import('../airing/airing-dashboard.ts')
-    .then((module) => module.createAiringDashboardController),
+    .then((module): DashboardFactory => module.createAiringDashboardController),
   queueTask = queueIdleTask
-}) => {
-  let dashboardModulePromise = null;
-  let dashboardControllerPromise = null;
-  let dashboardUpdateHandle = null;
+}: AdapterOptions) => {
+  let dashboardModulePromise: Promise<DashboardFactory> | null = null;
+  let dashboardControllerPromise: Promise<DashboardController> | null = null;
+  let dashboardUpdateHandle: TaskHandle = null;
 
   const cancelScheduledUpdate = () => {
     if (!dashboardUpdateHandle) return;
@@ -48,11 +62,15 @@ const createWatchlistAiringDashboardAdapter = ({
     return dashboardControllerPromise;
   };
 
-  const resolveScheduledValue = (value) => (
-    typeof value === 'function' ? value() : value
+  const resolveScheduledValue = <T>(value: Scheduled<T>): T => (
+    typeof value === 'function' ? (value as () => T)() : value
   );
 
-  const scheduleUpdate = (entries, animeItems, { timeout = 2500, cacheOnly = false } = {}) => {
+  const scheduleUpdate = (
+    entries: Scheduled<unknown>,
+    animeItems: Scheduled<unknown>,
+    { timeout = 2500, cacheOnly = false }: { timeout?: number; cacheOnly?: boolean } = {}
+  ) => {
     cancelScheduledUpdate();
 
     dashboardUpdateHandle = queueTask(async () => {
