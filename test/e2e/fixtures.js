@@ -1,13 +1,10 @@
 import { test as base, expect } from '@playwright/test';
 
 // The auto-hide sidebar slides over the page while the pointer hovers its
-// full-height left-edge trigger. Playwright's pointer starts at (0, 0), on that
-// edge. On the Linux CI runner the hover applies once the page lays out, so the
-// sidebar covers the left of the grid and intercepts every click. (Chromium on
-// Windows leaves hover alone until the pointer moves.) Moving the pointer
-// off-page to (-1, -1) worked on Windows but not on CI, so park it inside the
-// viewport instead, at the top-right corner. That spot is empty page padding
-// on both the catalog and Watchlist pages.
+// full-height left-edge trigger or the sidebar itself, and it stays open while
+// hovered. Playwright's pointer starts at (0, 0), on that edge. Park it at the
+// viewport's top-right corner, which is empty page padding on the catalog and
+// Watchlist pages, so hover state never depends on where a test left it.
 const parkPointer = async (page) => {
   const width = page.viewportSize()?.width ?? 1280;
   await page.mouse.move(width - 1, 1);
