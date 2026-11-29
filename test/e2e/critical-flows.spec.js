@@ -1,4 +1,4 @@
-import { test, expect, parkPointer } from './fixtures.js';
+import { test, expect, disableSidebarHoverReveal } from './fixtures.js';
 import { readFileSync } from 'node:fs';
 import { buildPrivacySafeMalExport } from '../helpers/mal-watchlist-fixture.js';
 
@@ -81,8 +81,8 @@ test('recommendation quick-save persists without replacing detail access', async
 
 test('complete discovery-to-watchlist journey', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 720 } });
+  await disableSidebarHoverReveal(context);
   const page = await context.newPage();
-  await parkPointer(page);
   await page.goto('/');
   await page.waitForFunction(() => document.documentElement.dataset.catalogReady === 'true');
 
