@@ -935,7 +935,7 @@ def build_catalogs(
     with_episodes = [anime for anime in full_catalog if isinstance(anime.get("episodes"), list) and anime["episodes"]]
     by_retention = sorted(with_episodes, key=lambda anime: by_number_desc((anime.get("stats") or {}).get("retentionScore")), reverse=True)[:PREVIEW_BUCKET]
     by_satisfaction = sorted([anime for anime in full_catalog if isinstance(anime.get("communityScore"), (int, float))], key=lambda anime: by_number_desc(anime.get("communityScore")), reverse=True)[:PREVIEW_BUCKET]
-    by_recent = sorted(full_catalog, key=lambda anime: by_number_desc(anime.get("year")), reverse=True)[:PREVIEW_BUCKET]
+    by_recent = sorted(with_episodes, key=lambda anime: by_number_desc(anime.get("year")), reverse=True)[:PREVIEW_BUCKET]
     preview_map = {}
     for anime in [*by_retention, *by_satisfaction, *by_recent]:
         if anime.get("id") and anime["id"] not in preview_map:

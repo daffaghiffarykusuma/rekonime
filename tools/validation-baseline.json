@@ -1,14 +1,14 @@
 {
   "data/anime.full.json": {
     "errors": {
-      "missingScore": 28,
-      "missingTrailer": 575,
+      "missingScore": 95,
+      "missingTrailer": 581,
       "duplicateIds": 0
     },
     "warnings": {
-      "missingStudio": 21,
-      "missingAnilistId": 85,
-      "missingEpisodes": 82
+      "missingStudio": 24,
+      "missingAnilistId": 90,
+      "missingEpisodes": 149
     }
   },
   "public/js/data.js": {
