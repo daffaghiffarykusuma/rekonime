@@ -415490,7 +415490,7 @@
         },
         {
           "episode": 3,
-          "score": 4.44
+          "score": 4.43
         },
         {
           "episode": 4,
@@ -415498,7 +415498,7 @@
         },
         {
           "episode": 5,
-          "score": 4.41
+          "score": 4.4
         },
         {
           "episode": 6,
@@ -415506,7 +415506,7 @@
         },
         {
           "episode": 7,
-          "score": 4.54
+          "score": 4.53
         },
         {
           "episode": 8,
@@ -415514,7 +415514,11 @@
         },
         {
           "episode": 9,
-          "score": 4.5
+          "score": 4.49
+        },
+        {
+          "episode": 10,
+          "score": 4.39
         }
       ]
     },
@@ -415580,7 +415584,7 @@
         },
         {
           "episode": 7,
-          "score": 4.57
+          "score": 4.56
         },
         {
           "episode": 8,
@@ -415615,7 +415619,7 @@
         ],
         "demographic": "",
         "synopsis": "Second season of Tensei shitara Ken deshita.",
-        "score": 7.5,
+        "score": 7.48,
         "episodes_count": 12,
         "anilistId": 159042,
         "trailer": {
@@ -415634,15 +415638,15 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 4.23
+          "score": 4.22
         },
         {
           "episode": 2,
-          "score": 4.36
+          "score": 4.35
         },
         {
           "episode": 3,
-          "score": 4.47
+          "score": 4.46
         },
         {
           "episode": 4,
@@ -415658,15 +415662,19 @@
         },
         {
           "episode": 7,
-          "score": 4.42
+          "score": 4.4
         },
         {
           "episode": 8,
-          "score": 4.31
+          "score": 4.3
         },
         {
           "episode": 9,
-          "score": 4.32
+          "score": 4.29
+        },
+        {
+          "episode": 10,
+          "score": 4.27
         }
       ]
     },
@@ -415693,7 +415701,7 @@
         ],
         "demographic": "Shounen",
         "synopsis": "Second season of Ao no Hako.",
-        "score": 8.23,
+        "score": 8.25,
         "episodes_count": 8,
         "anilistId": 189123,
         "trailer": {
@@ -415712,11 +415720,11 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 4.27
+          "score": 4.26
         },
         {
           "episode": 2,
-          "score": 4.33
+          "score": 4.32
         },
         {
           "episode": 3,
@@ -415724,19 +415732,19 @@
         },
         {
           "episode": 4,
-          "score": 4.5
+          "score": 4.49
         },
         {
           "episode": 5,
-          "score": 4.61
+          "score": 4.59
         },
         {
           "episode": 6,
-          "score": 4.44
+          "score": 4.43
         },
         {
           "episode": 7,
-          "score": 4.52
+          "score": 4.49
         },
         {
           "episode": 8,
@@ -415806,7 +415814,7 @@
         ],
         "demographic": "",
         "synopsis": "Second season of Tantei wa Mou, Shindeiru.",
-        "score": 6.85,
+        "score": 6.82,
         "episodes_count": null,
         "anilistId": 152677,
         "trailer": {
@@ -415845,8 +415853,8 @@
         ],
         "demographic": "",
         "synopsis": "Second season of Koori no Jouheki.",
-        "score": 8.37,
-        "episodes_count": 9,
+        "score": 8.42,
+        "episodes_count": 10,
         "anilistId": 213805,
         "trailer": {
           "site": "youtube",
@@ -415872,7 +415880,7 @@
         },
         {
           "episode": 3,
-          "score": 4.5
+          "score": 4.49
         },
         {
           "episode": 4,
@@ -415884,7 +415892,7 @@
         },
         {
           "episode": 6,
-          "score": 4.54
+          "score": 4.53
         },
         {
           "episode": 7,
@@ -415897,6 +415905,10 @@
         {
           "episode": 9,
           "score": 4.67
+        },
+        {
+          "episode": 10,
+          "score": 4.81
         }
       ]
     },
@@ -415922,7 +415934,7 @@
         ],
         "demographic": "",
         "synopsis": "Second season of Kikansha no Mahou wa Tokubetsu desu.",
-        "score": 6.95,
+        "score": 6.94,
         "episodes_count": null,
         "anilistId": 172192,
         "trailer": {
@@ -415962,7 +415974,7 @@
         ],
         "demographic": "",
         "synopsis": "Third season of Tensei Kizoku, Kantei Skill de Nariagaru.",
-        "score": 7.35,
+        "score": 7.34,
         "episodes_count": 1,
         "anilistId": 185756,
         "trailer": {
@@ -416005,8 +416017,8 @@
         ],
         "demographic": "",
         "synopsis": "Satoko, the eldest daughter of the honorable Kirigaya family, has received many marriage proposals from men captivated by her beauty and grace. However, she has turned them all down due to her secret heart defect. Despite her condition, Satoko is still willing to find a husband to ease her beloved father's concerns.\n\nWhile on a stroll, Satoko is kidnapped by a group of mercenaries, one of them being Shinpei Gotou—a legendary assassin tasked with executing her. Satoko tries to bribe Gotou into freeing her, but it proves unsuccessful. Out of options, Satoko makes a desperate gamble: under the pretense of love at first sight, she asks him to marry her.\n\nUnexpectedly, Gotou takes the bait and vows to protect her. As the couple escapes to freedom, Satoko struggles to keep up the ruse and make sense of the mysterious man she has eloped with.\n\n[Written by MAL Rewrite]",
-        "score": 7.75,
-        "episodes_count": 8,
+        "score": 7.73,
+        "episodes_count": 9,
         "anilistId": 205909,
         "trailer": {
           "site": "youtube",
@@ -416024,7 +416036,7 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 4.35
+          "score": 4.34
         },
         {
           "episode": 2,
@@ -416040,19 +416052,23 @@
         },
         {
           "episode": 5,
-          "score": 4.45
+          "score": 4.42
         },
         {
           "episode": 6,
-          "score": 4.44
+          "score": 4.42
         },
         {
           "episode": 7,
-          "score": 4.61
+          "score": 4.59
         },
         {
           "episode": 8,
-          "score": 4.4
+          "score": 4.38
+        },
+        {
+          "episode": 9,
+          "score": 4.42
         }
       ]
     },
@@ -416119,7 +416135,7 @@
         },
         {
           "episode": 7,
-          "score": 4.52
+          "score": 4.51
         }
       ]
     },
@@ -416223,19 +416239,19 @@
         },
         {
           "episode": 2,
-          "score": 4.33
+          "score": 4.32
         },
         {
           "episode": 3,
-          "score": 4.41
+          "score": 4.4
         },
         {
           "episode": 4,
-          "score": 4.48
+          "score": 4.47
         },
         {
           "episode": 5,
-          "score": 4.57
+          "score": 4.56
         },
         {
           "episode": 6,
@@ -416243,11 +416259,11 @@
         },
         {
           "episode": 7,
-          "score": 4.64
+          "score": 4.63
         },
         {
           "episode": 8,
-          "score": 4.62
+          "score": 4.58
         }
       ]
     },
@@ -416273,7 +416289,7 @@
         ],
         "demographic": "",
         "synopsis": "Second season of Yasei no Last Boss ga Arawareta!.",
-        "score": 7.5,
+        "score": 7.51,
         "episodes_count": 10,
         "anilistId": 204389,
         "trailer": {
@@ -416308,7 +416324,7 @@
         },
         {
           "episode": 5,
-          "score": 4.28
+          "score": 4.29
         },
         {
           "episode": 6,
@@ -416316,7 +416332,7 @@
         },
         {
           "episode": 7,
-          "score": 4.5
+          "score": 4.51
         },
         {
           "episode": 8,
@@ -416328,7 +416344,7 @@
         },
         {
           "episode": 10,
-          "score": 4.44
+          "score": 4.48
         }
       ]
     },
@@ -416358,7 +416374,7 @@
         "demographic": "Shounen",
         "synopsis": "Third season of Ranma ½ (2024).",
         "score": 7.87,
-        "episodes_count": 1,
+        "episodes_count": 9,
         "anilistId": 209872,
         "trailer": {
           "site": "youtube",
@@ -416377,6 +416393,38 @@
         {
           "episode": 1,
           "score": 4.38
+        },
+        {
+          "episode": 2,
+          "score": 4.57
+        },
+        {
+          "episode": 3,
+          "score": 4.49
+        },
+        {
+          "episode": 4,
+          "score": 4.14
+        },
+        {
+          "episode": 5,
+          "score": 4.35
+        },
+        {
+          "episode": 6,
+          "score": 4.38
+        },
+        {
+          "episode": 7,
+          "score": 4.32
+        },
+        {
+          "episode": 8,
+          "score": 4.34
+        },
+        {
+          "episode": 9,
+          "score": 4.53
         }
       ]
     },
@@ -416401,7 +416449,7 @@
         ],
         "demographic": "",
         "synopsis": "Shin Youngwoo (a.k.a. Grid), an unlucky man in life and a low-level player in the popular VR game \"Satisfy,\" finds a powerful item that earns him a rare legendary class title: \"Pagma's Successor.\" He's now a skilled blacksmith who can forge unique weapons and equip the game's most powerful gear. Grid resolves to use his new abilities to achieve fame and fortune, but as his very existence begins to stir up trouble in Satisfy, he realizes that life as a legend may be more than he bargained for...\n\n(Source: Tapas Media)",
-        "score": 7.68,
+        "score": 7.7,
         "episodes_count": 12,
         "anilistId": 212888,
         "trailer": {
@@ -416420,11 +416468,11 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 3.99
+          "score": 4
         },
         {
           "episode": 2,
-          "score": 4.22
+          "score": 4.21
         },
         {
           "episode": 3,
@@ -416440,19 +416488,23 @@
         },
         {
           "episode": 6,
-          "score": 4.2
+          "score": 4.19
         },
         {
           "episode": 7,
-          "score": 4.2
+          "score": 4.19
         },
         {
           "episode": 8,
-          "score": 4.41
+          "score": 4.4
         },
         {
           "episode": 9,
-          "score": 4.63
+          "score": 4.62
+        },
+        {
+          "episode": 10,
+          "score": 4.33
         }
       ]
     },
@@ -416477,7 +416529,7 @@
         ],
         "demographic": "Shounen",
         "synopsis": "Sequel of Tougen Anki.",
-        "score": 7.27,
+        "score": 7.26,
         "episodes_count": 12,
         "anilistId": 204650,
         "trailer": {
@@ -416504,7 +416556,7 @@
         },
         {
           "episode": 3,
-          "score": 4.21
+          "score": 4.22
         },
         {
           "episode": 4,
@@ -416512,11 +416564,11 @@
         },
         {
           "episode": 5,
-          "score": 4.03
+          "score": 4.04
         },
         {
           "episode": 6,
-          "score": 4.08
+          "score": 4.07
         },
         {
           "episode": 7,
@@ -416524,7 +416576,7 @@
         },
         {
           "episode": 8,
-          "score": 4.16
+          "score": 4.15
         }
       ]
     },
@@ -416550,7 +416602,7 @@
         ],
         "demographic": "",
         "synopsis": "Second season of Sasaki to Pii-chan.",
-        "score": 7.18,
+        "score": 7.16,
         "episodes_count": 7,
         "anilistId": 176314,
         "trailer": {
@@ -416589,11 +416641,11 @@
         },
         {
           "episode": 6,
-          "score": 4.23
+          "score": 4.2
         },
         {
           "episode": 7,
-          "score": 4.4
+          "score": 4.39
         }
       ]
     },
@@ -416616,7 +416668,7 @@
         "themes": [],
         "demographic": "Josei",
         "synopsis": "Deep within the forest, a cozy and rather cluttered cottage sits on the lakeshore, housing a mysterious, feared witch. In truth, she is a lovely young woman named Rose, who has learned the art of potion-making from her wise grandmother. Rose cherishes her tucked-away life, yet there is a longing in her heart—for a handsome knight she once saw, Sir Harij Azm.\n\nFor four years, Rose's feelings for Harij have lingered, but she can never act on them; witches live outside of human affairs and belong to no country or man. So, when Harij suddenly appears on her doorstep looking for a love potion, Rose is both surprised and heartbroken. Although another woman has captured the noble knight's heart, Rose decides to help him. But before crafting the potion, Rose sends Harij on a series of ridiculous quests for each ingredient, hoping to delay the inevitable and savor their fleeting time together.\n\n[Written by MAL Rewrite]",
-        "score": 7.72,
+        "score": 7.73,
         "episodes_count": 8,
         "anilistId": 207191,
         "trailer": {
@@ -416659,11 +416711,11 @@
         },
         {
           "episode": 7,
-          "score": 4.64
+          "score": 4.63
         },
         {
           "episode": 8,
-          "score": 4.65
+          "score": 4.63
         }
       ]
     },
@@ -416689,8 +416741,8 @@
         ],
         "demographic": "",
         "synopsis": "Second part of Chitose-kun wa Ramune Bin no Naka.",
-        "score": 7.59,
-        "episodes_count": 7,
+        "score": 7.57,
+        "episodes_count": 8,
         "anilistId": 198727,
         "trailer": {
           "site": "youtube",
@@ -416720,7 +416772,7 @@
         },
         {
           "episode": 4,
-          "score": 4.15
+          "score": 4.16
         },
         {
           "episode": 5,
@@ -416728,11 +416780,15 @@
         },
         {
           "episode": 6,
-          "score": 4.18
+          "score": 4.19
         },
         {
           "episode": 7,
-          "score": 4.02
+          "score": 4.03
+        },
+        {
+          "episode": 8,
+          "score": 4.23
         }
       ]
     },
@@ -416757,8 +416813,8 @@
         ],
         "demographic": "",
         "synopsis": "Second season of Hyouken no Majutsushi ga Sekai wo Suberu.",
-        "score": 6.37,
-        "episodes_count": 8,
+        "score": 6.36,
+        "episodes_count": 9,
         "anilistId": 212503,
         "trailer": {
           "site": "youtube",
@@ -416792,19 +416848,23 @@
         },
         {
           "episode": 5,
-          "score": 3.99
+          "score": 4
         },
         {
           "episode": 6,
-          "score": 3.88
+          "score": 3.85
         },
         {
           "episode": 7,
-          "score": 3.88
+          "score": 3.89
         },
         {
           "episode": 8,
-          "score": 4.06
+          "score": 3.98
+        },
+        {
+          "episode": 9,
+          "score": 3.95
         }
       ]
     },
@@ -416830,7 +416890,7 @@
         ],
         "demographic": "",
         "synopsis": "Fia always dreamed of becoming a knight. Born into a family of knights, she's the least talented among them, but she still clutches to her hope and trains with everything she has. When the day comes for her to slay a small demon and prove her worth, she ends up face to face with a dragon instead! A deadly injury makes her life flash before her eyes... and she suddenly remembers her former life, when she was a powerful Saint in a bygone era who defeated the Demon King. That life ended in pain because of who she was, making her fear ever becoming a Saint again. Now that the magic from her previous life has been rekindled, she may become a more powerful knight than she ever dreamed–if only she can survive long enough!\n\n(Source: Seven Seas Entertainment)",
-        "score": 7.03,
+        "score": 7.04,
         "episodes_count": 10,
         "anilistId": 187402,
         "trailer": {
@@ -416869,7 +416929,7 @@
         },
         {
           "episode": 6,
-          "score": 4.24
+          "score": 4.25
         },
         {
           "episode": 7,
@@ -416881,11 +416941,11 @@
         },
         {
           "episode": 9,
-          "score": 4.07
+          "score": 4.09
         },
         {
           "episode": 10,
-          "score": 4.07
+          "score": 4.05
         }
       ]
     },
@@ -416916,7 +416976,7 @@
         ],
         "demographic": "Shounen",
         "synopsis": "Ageha Yoshina is a self-confident high school student who helps others for a fee. On his way back from a job, he finds a strange calling card with the word \"Psyren\" imprinted left behind in a phone booth and decides to keep it, unaware of its purpose. The very next day, Ageha discovers that his classmate Sakurako Amamiya has the exact same calling card in her possession. When he questions her, Sakurako asks him to save her, signaling the day his troubles begin.\n\nConfused by the circumstances of this encounter, Ageha realizes something is wrong when Sakurako goes missing. In an attempt to figure out what is happening, he decides to call the number provided on the calling card and is asked a series of questions by a mysterious voice, ending with a final, cryptic question: \"Would you like to go to Psyren?\" Thus begins two teenagers' participation in a game of life or death within a strange world inhabited by monsters called Taboo. Granted the ability to use psychic powers known as PSI, the duo fight to return to the place they call home.\n\n[Written by MAL Rewrite]",
-        "score": 6.76,
+        "score": 6.74,
         "episodes_count": 6,
         "anilistId": 204011,
         "trailer": {
@@ -416951,11 +417011,11 @@
         },
         {
           "episode": 5,
-          "score": 4.12
+          "score": 4.11
         },
         {
           "episode": 6,
-          "score": 4.02
+          "score": 4.01
         }
       ]
     },
@@ -416978,7 +417038,7 @@
         ],
         "demographic": "Seinen",
         "synopsis": "When middle school student, Fukuga Kurumi's mother commits suicide after losing 20 million yen in FX trading (Foreign Exchange trading), she vows to recoup the money her mother lost \"I'll easily get that much back!\"\n\nNow, when she is a university student she makes her long-awaited debut in FX trading, unaware that the world she just entered could turn from heaven to hell in the blink of an eye.\n\nThis is a cute and slightly dangerous story as it explains technical terms by thrilling market fluctuations as the chart drives up and down, which becomes more heated with the entry of quirky FX warriors: Yasuko Takane, Mochiko Kogane, and Mebuki Yamashi. Can Kurumi and her friends survive this world with unstoppable heartbeat moments and unrealized losses!?\n\n(Source: MAL News)",
-        "score": 6.97,
+        "score": 6.96,
         "episodes_count": 12,
         "anilistId": 206401,
         "trailer": {
@@ -417001,7 +417061,7 @@
         },
         {
           "episode": 2,
-          "score": 4.08
+          "score": 4.09
         },
         {
           "episode": 3,
@@ -417013,7 +417073,7 @@
         },
         {
           "episode": 5,
-          "score": 4.34
+          "score": 4.35
         },
         {
           "episode": 6,
@@ -417021,15 +417081,15 @@
         },
         {
           "episode": 7,
-          "score": 4.34
+          "score": 4.35
         },
         {
           "episode": 8,
-          "score": 4.49
+          "score": 4.5
         },
         {
           "episode": 9,
-          "score": 4.52
+          "score": 4.5
         }
       ]
     },
@@ -417053,8 +417113,8 @@
         ],
         "demographic": "",
         "synopsis": "Lying on her deathbed with seemingly no chance at recovery, a young Nia Liston is soon to succumb to her illness. Unable to give up hope, her parents desperately search for a cure in even the most obscure places, leading to the appearance of a hooded man claiming he can help rid Nia of her condition. But rather than curing her, the hooded man transplants the soul of a deceased hero who was undefeated in battle into the girl's frail body.\n\nGiven a second chance at life as Nia, the hero is determined to recover her new body's strength by using a technique known as chi to target and eliminate the illness at its roots. With her enthusiastic hunger for combat having also been carried over, Nia is eager to return to exploring the world. However, the hero's restless soul yearns to find a worthy opponent who can defeat her on the battlefield, sparking chaos wherever Nia may go.\n\n[Written by MAL Rewrite]",
-        "score": 7.38,
-        "episodes_count": 8,
+        "score": 7.37,
+        "episodes_count": 9,
         "anilistId": 206949,
         "trailer": {
           "site": "youtube",
@@ -417072,11 +417132,11 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 4.29
+          "score": 4.28
         },
         {
           "episode": 2,
-          "score": 4.33
+          "score": 4.31
         },
         {
           "episode": 3,
@@ -417100,7 +417160,11 @@
         },
         {
           "episode": 8,
-          "score": 4.51
+          "score": 4.49
+        },
+        {
+          "episode": 9,
+          "score": 4.28
         }
       ]
     },
@@ -417123,8 +417187,8 @@
         "themes": [],
         "demographic": "",
         "synopsis": "Koharu Satou is known to her classmates as the \"unattainable flower\" a cold and distant girl whose refusal to smile keeps everyone at arm's length.\n\nHowever, Souta Oshio accidentally stumbles upon Satou's secret at her family's cafe. It turns out the \"icy Satou-san\" is actually an incredibly shy and clumsy girl who struggles even with something as simple as taking photos of sweets for the cafe's social media.\n\nBonding over their shared love for cameras and desserts, the distance between the two gradually shrinks. This charming romantic comedy follows two socially awkward people as they navigate their feelings in a story that is as sweet as it is endearing.\n\n(Source: MAL News)",
-        "score": 6.54,
-        "episodes_count": 8,
+        "score": 6.51,
+        "episodes_count": 9,
         "anilistId": 209502,
         "trailer": {
           "site": "youtube",
@@ -417154,7 +417218,7 @@
         },
         {
           "episode": 4,
-          "score": 4.11
+          "score": 4.12
         },
         {
           "episode": 5,
@@ -417166,11 +417230,15 @@
         },
         {
           "episode": 7,
-          "score": 3.97
+          "score": 3.96
         },
         {
           "episode": 8,
-          "score": 4.05
+          "score": 4.03
+        },
+        {
+          "episode": 9,
+          "score": 4.09
         }
       ]
     },
@@ -417197,7 +417265,7 @@
         ],
         "demographic": "",
         "synopsis": "Reincarnated as a character in the legendary erotic game, \"Magical Explorer,\" it doesn't take long for our hero to discover that he's been designated the unlucky side-character rather than the game's lady-killer protagonist. Not to worry, though! Armed with his vast knowledge of the game (and a few cheats) he'll do whatever it takes to win the hearts of the game's heroines and emerge as the most accomplished student at the Sorcerer's Academy!\n\n(Source: Yen Press)",
-        "score": 6.83,
+        "score": 6.82,
         "episodes_count": 13,
         "anilistId": 169581,
         "trailer": {
@@ -417236,7 +417304,7 @@
         },
         {
           "episode": 6,
-          "score": 4.17
+          "score": 4.16
         },
         {
           "episode": 7,
@@ -417248,11 +417316,11 @@
         },
         {
           "episode": 9,
-          "score": 4.18
+          "score": 4.17
         },
         {
           "episode": 10,
-          "score": 4.19
+          "score": 4.21
         }
       ]
     },
@@ -417275,7 +417343,7 @@
         "themes": [],
         "demographic": "Shounen",
         "synopsis": "Part two of Yozakura-san Chi no Daisakusen 2nd Season.",
-        "score": 7.48,
+        "score": 7.47,
         "episodes_count": null,
         "anilistId": 213657,
         "trailer": {
@@ -417315,7 +417383,7 @@
         ],
         "demographic": "",
         "synopsis": "Sato Takahiro was an ordinary office worker and hobbyist gamer until the day he woke up on a spaceship–one that strangely resembled a craft from a favorite space-shooter game. With a decked-out ship, a crew full of babes, and a fantastic universe to explore, he's going to make the most of his good luck and create the life he's always dreamed of!\n\n(Source: Seven Seas Entertainment)",
-        "score": 6.81,
+        "score": 6.8,
         "episodes_count": 9,
         "anilistId": 186541,
         "trailer": {
@@ -417334,11 +417402,11 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 3.9
+          "score": 3.91
         },
         {
           "episode": 2,
-          "score": 4.03
+          "score": 4.04
         },
         {
           "episode": 3,
@@ -417350,19 +417418,19 @@
         },
         {
           "episode": 5,
-          "score": 4.12
+          "score": 4.13
         },
         {
           "episode": 6,
-          "score": 4.27
+          "score": 4.25
         },
         {
           "episode": 7,
-          "score": 4.18
+          "score": 4.16
         },
         {
           "episode": 8,
-          "score": 4.19
+          "score": 4.18
         },
         {
           "episode": 9,
@@ -417393,7 +417461,7 @@
         ],
         "demographic": "",
         "synopsis": "In Academy City, where supernatural abilities are part of everyday science, the city's peace is upheld by an unseen force—the dark side. Among the covert operatives is ITEM, a four-member elite unit. With Rikou Takitsubo's tracking abilities, Frenda Seivelun's explosive expertise, Saiai Kinuhata's impenetrable defense, and Shizuri Mugino's overwhelming power as one of Academy City's seven Level 5 espers, they navigate the city's underbelly, taking on secret missions that never make the headlines.\n\nAs their latest assignment unfolds, the team moves with precision, unaware that their actions are setting the stage for a tragedy that will test their bonds of trust, friendship, and survival in the unforgiving darkness of Academy City.\n\n(Source: MAL News)",
-        "score": 7.38,
+        "score": 7.37,
         "episodes_count": 8,
         "anilistId": 186742,
         "trailer": {
@@ -417416,15 +417484,15 @@
         },
         {
           "episode": 2,
-          "score": 4.36
+          "score": 4.35
         },
         {
           "episode": 3,
-          "score": 4.42
+          "score": 4.41
         },
         {
           "episode": 4,
-          "score": 4.44
+          "score": 4.42
         },
         {
           "episode": 5,
@@ -417432,7 +417500,7 @@
         },
         {
           "episode": 6,
-          "score": 4.34
+          "score": 4.33
         },
         {
           "episode": 7,
@@ -417440,7 +417508,7 @@
         },
         {
           "episode": 8,
-          "score": 4.17
+          "score": 4.18
         }
       ]
     },
@@ -417465,8 +417533,8 @@
         ],
         "demographic": "Shoujo",
         "synopsis": "Three high school girls—hot-blooded Hikaru Shidou, haughty Umi Ryuuzaki, and gentle Fuu Hououji—have just met at Tokyo Tower when they hear a call for help that pulls them into another world. They are soon greeted by Guru Clef, a youthful-looking man who informs them that they are the legendary Magic Knights summoned by Princess Emeraude to save this magical land known as Cephiro.\n\nWhile Hikaru finds the prospect exciting, Umi and Fuu simply want to return to their own world. Unfortunately for them, Clef explains that they cannot go home until they have saved Cephiro and banished the monsters plaguing it. In order to do so, they have to rescue Princess Emeraude from the clutches of the powerful Lord Zagato. To stand a chance against him, they must revive mysterious beings called Rune Gods.\n\nAs Clef grants the trio armor and magic, one of Zagato's servants attacks, forcing the guru to send the girls away to the weaponsmith Presea and the rabbit-like guide Mokona, who can further equip them for their journey. Though they have a long way to go, Hikaru, Umi, and Fuu will show that they have what it takes to live up to their titles as Magic Knights and bring salvation to Cephiro.\n\n[Written by MAL Rewrite]",
-        "score": 7.16,
-        "episodes_count": 8,
+        "score": 7.15,
+        "episodes_count": 9,
         "anilistId": 178868,
         "trailer": {
           "site": "youtube",
@@ -417492,7 +417560,7 @@
         },
         {
           "episode": 3,
-          "score": 4.17
+          "score": 4.16
         },
         {
           "episode": 4,
@@ -417512,7 +417580,11 @@
         },
         {
           "episode": 8,
-          "score": 4.44
+          "score": 4.41
+        },
+        {
+          "episode": 9,
+          "score": 4.35
         }
       ]
     },
@@ -417535,7 +417607,7 @@
         "themes": [],
         "demographic": "Seinen",
         "synopsis": "The mask brings calamity. The mask revels in slaughter. The mask has a will of its own... Peru, a traveling mask merchant, possesses the ability to craft mysterious masks that give its wearers unique powers. In a city shrouded in an eerie atmosphere, he encounters Sonah, a mysterious young girl. As revelations unfold and inner conflicts arise, a young boy takes his first steps forward! Immerse yourself in a thrilling mask battle fantasy!\n\n(Source: Orange Inc.)",
-        "score": 6.85,
+        "score": 6.84,
         "episodes_count": 7,
         "anilistId": 195571,
         "trailer": {
@@ -417554,7 +417626,7 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 4.07
+          "score": 4.06
         },
         {
           "episode": 2,
@@ -417562,19 +417634,19 @@
         },
         {
           "episode": 3,
-          "score": 4.01
+          "score": 4
         },
         {
           "episode": 4,
-          "score": 4.09
+          "score": 4.08
         },
         {
           "episode": 5,
-          "score": 4.07
+          "score": 4.06
         },
         {
           "episode": 6,
-          "score": 3.97
+          "score": 3.96
         },
         {
           "episode": 7,
@@ -417603,7 +417675,7 @@
         ],
         "demographic": "",
         "synopsis": "Rising from the ashes, a fallen noblewoman stands to save humanity!\n\nAfter the Demon King's defeat, Countess Romelia's world is shattered when Prince Henri, her fiancé, publicly breaks off their engagement, dismissing her as \"useless\" alongside his new allies: Saint Elizabeth, the sage Ekaterina, and the swordswoman Lu Hime. What they don't realize is that Romelia possesses a secret power called \"Grace,\" which brings her extraordinary luck. Left abandoned and humiliated, Romelia refuses to give up. With her homeland still under siege by the remnants of the demon army and her people enslaved, she embarks on a desperate mission to save them.\n\nFacing overwhelming challenges—no army, no healers, no funds, and only inexperienced recruits—Romelia uses her wit and determination to turn the odds in her favor. She seizes fortresses from local lords to build her forces, negotiates with the church for healing, secures funds from merchants, and has her soldiers gain experience through monster hunting. Against all expectations, Romelia rises from the ashes, leading her loyal followers in a daring campaign to rescue her people and prove her worth.\n\n(Source: MAL News)",
-        "score": 7.38,
+        "score": 7.4,
         "episodes_count": 9,
         "anilistId": 180894,
         "trailer": {
@@ -417622,7 +417694,7 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 4.15
+          "score": 4.14
         },
         {
           "episode": 2,
@@ -417630,7 +417702,7 @@
         },
         {
           "episode": 3,
-          "score": 4.24
+          "score": 4.23
         },
         {
           "episode": 4,
@@ -417638,7 +417710,7 @@
         },
         {
           "episode": 5,
-          "score": 4.43
+          "score": 4.42
         },
         {
           "episode": 6,
@@ -417654,7 +417726,7 @@
         },
         {
           "episode": 9,
-          "score": 4.7
+          "score": 4.66
         }
       ]
     },
@@ -417679,7 +417751,7 @@
         ],
         "demographic": "Shoujo",
         "synopsis": "I was reborn as a villainous daughter in a reverse harem otome game.\n\nAfter being sick with a high fever at the age of 10, Pia Rockwell suddenly remembered her past life as a university student in Japan. But far from going down the villainess route, all this super timid girl wants is to finally use her knowledge from when she was a grad student studying to get her doctorate in paleontology. Her ultimate goal is to become a commoner, excavate fossils, build a museum, and then become a curator.\n\nSo in order to escape the villainess route and avoid being deported by her fiancé during the graduation ball, Pia decides to avoid the upcoming hurt and heartache and asks to break off her engagement to Rufus, the Prime Minister's son.\n\nBut will her cunning fiancé let her go that easily?\n\n(Source: MU)",
-        "score": 6.82,
+        "score": 6.8,
         "episodes_count": 8,
         "anilistId": 200455,
         "trailer": {
@@ -417706,11 +417778,11 @@
         },
         {
           "episode": 3,
-          "score": 4.04
+          "score": 4.05
         },
         {
           "episode": 4,
-          "score": 4.13
+          "score": 4.14
         },
         {
           "episode": 5,
@@ -417718,15 +417790,15 @@
         },
         {
           "episode": 6,
-          "score": 4.23
+          "score": 4.22
         },
         {
           "episode": 7,
-          "score": 4.32
+          "score": 4.33
         },
         {
           "episode": 8,
-          "score": 4.27
+          "score": 4.25
         }
       ]
     },
@@ -417750,8 +417822,8 @@
         "themes": [],
         "demographic": "",
         "synopsis": "Rein, an enchanter who strengthens equipment with his magic, is suddenly expelled from his guild, simply because every piece of gear in the guild has already been enhanced enough. Outraged by the absurd treatment, Rein decides to take back the enormous amount of mana he had poured into their equipment. When he casually channels it into a random copper sword, it transforms into a cheat-level weapon with 10,000 enhancement points!\n\nWith zero combat experience but armed with magic that can turn anything into overpowered gear, this enchanter sets off to enjoy a new, carefree life as an adventurer!\n\n(Source: Shochiku)",
-        "score": 7.36,
-        "episodes_count": 8,
+        "score": 7.35,
+        "episodes_count": 9,
         "anilistId": 207329,
         "trailer": {
           "site": "youtube",
@@ -417769,7 +417841,7 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 4.16
+          "score": 4.15
         },
         {
           "episode": 2,
@@ -417793,11 +417865,15 @@
         },
         {
           "episode": 7,
-          "score": 4.25
+          "score": 4.2
         },
         {
           "episode": 8,
-          "score": 4.24
+          "score": 4.19
+        },
+        {
+          "episode": 9,
+          "score": 4.25
         }
       ]
     },
@@ -417826,7 +417902,7 @@
         "demographic": "",
         "synopsis": "The deadly game is back!\n\nOnce again, sixteen Magical Girls have been assembled for a high-stakes challenge. Every three days, their Magical Phone pulls them into an RPG-like simulation where they have to work together to fight enemies, solve puzzles, and earn Magical Candy to advance. A staggering ten billion yen reward awaits them at the end—but only for the players who land the finishing blow. With such a tantalizing prize on the line, it's only a matter of time before the girls turn on each other—and if their hit points drop to zero, a game over will be the least of their worries... \n\n(Source: Mahou Shoujo Ikusei Keikaku Wiki, edited)",
         "score": 6.61,
-        "episodes_count": 8,
+        "episodes_count": 9,
         "anilistId": 160803,
         "trailer": {
           "site": "youtube",
@@ -417844,35 +417920,39 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 3.87
+          "score": 3.88
         },
         {
           "episode": 2,
-          "score": 4.07
+          "score": 4.08
         },
         {
           "episode": 3,
-          "score": 4.23
+          "score": 4.24
         },
         {
           "episode": 4,
-          "score": 4.18
+          "score": 4.19
         },
         {
           "episode": 5,
-          "score": 4.16
+          "score": 4.17
         },
         {
           "episode": 6,
-          "score": 4.14
+          "score": 4.17
         },
         {
           "episode": 7,
-          "score": 4.09
+          "score": 4.11
         },
         {
           "episode": 8,
-          "score": 3.96
+          "score": 3.98
+        },
+        {
+          "episode": 9,
+          "score": 4.26
         }
       ]
     },
@@ -417895,7 +417975,7 @@
         "themes": [],
         "demographic": "",
         "synopsis": "Lent is part of the up-and-coming party known as the \"Skypiercers,\" and thanks to his unique Gift, he can loan massive amounts of magic to others. No MP? No problem with Lent around! Except, now that his companions have become formidable heroes (thanks to his skill), his usefulness is questioned. Kicked out of the group, Lent is furious...until he discovers a hidden power to his Gift. Now, with his adorably devious fairy partner, he's going to claw back every last scrap of magic from his former party—with interest!\n\n(Source: Seven Seas Entertainment)",
-        "score": 6.24,
+        "score": 6.23,
         "episodes_count": 9,
         "anilistId": 202250,
         "trailer": {
@@ -417918,7 +417998,7 @@
         },
         {
           "episode": 2,
-          "score": 3.57
+          "score": 3.56
         },
         {
           "episode": 3,
@@ -417930,7 +418010,7 @@
         },
         {
           "episode": 5,
-          "score": 3.91
+          "score": 3.92
         },
         {
           "episode": 6,
@@ -417946,7 +418026,7 @@
         },
         {
           "episode": 9,
-          "score": 3.89
+          "score": 3.92
         }
       ]
     },
@@ -417993,7 +418073,7 @@
         },
         {
           "episode": 2,
-          "score": 4.29
+          "score": 4.28
         },
         {
           "episode": 3,
@@ -418013,11 +418093,11 @@
         },
         {
           "episode": 7,
-          "score": 4.21
+          "score": 4.22
         },
         {
           "episode": 8,
-          "score": 4.27
+          "score": 4.26
         }
       ]
     },
@@ -418081,15 +418161,15 @@
         },
         {
           "episode": 6,
-          "score": 4.07
+          "score": 4.08
         },
         {
           "episode": 7,
-          "score": 4.05
+          "score": 4.06
         },
         {
           "episode": 8,
-          "score": 4.3
+          "score": 4.29
         }
       ]
     },
@@ -418135,7 +418215,7 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 4.07
+          "score": 4.06
         },
         {
           "episode": 2,
@@ -418147,7 +418227,7 @@
         },
         {
           "episode": 4,
-          "score": 4.37
+          "score": 4.36
         },
         {
           "episode": 5,
@@ -418155,15 +418235,15 @@
         },
         {
           "episode": 6,
-          "score": 4.46
+          "score": 4.45
         },
         {
           "episode": 7,
-          "score": 4.4
+          "score": 4.41
         },
         {
           "episode": 8,
-          "score": 4.48
+          "score": 4.43
         }
       ]
     },
@@ -418207,7 +418287,7 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 3.82
+          "score": 3.81
         },
         {
           "episode": 2,
@@ -418215,7 +418295,7 @@
         },
         {
           "episode": 3,
-          "score": 4.19
+          "score": 4.18
         },
         {
           "episode": 4,
@@ -418231,15 +418311,15 @@
         },
         {
           "episode": 7,
-          "score": 4.28
+          "score": 4.26
         },
         {
           "episode": 8,
-          "score": 4.24
+          "score": 4.21
         },
         {
           "episode": 9,
-          "score": 4.16
+          "score": 4.17
         }
       ]
     },
@@ -418264,8 +418344,8 @@
         ],
         "demographic": "Seinen",
         "synopsis": "Office worker Akira Yagami's altruistic nature usually gets him the short end of the stick. When he dies after saving a kid from oncoming traffic...he reincarnates in another world as a goblin?! Normally, goblins only live for seven days, but Akira's newfound powers let him defy the species' normal life span... and are the key to his path to becoming the strongest goblin ever!\n\n(Source: Yen Press)",
-        "score": 6.54,
-        "episodes_count": 8,
+        "score": 6.53,
+        "episodes_count": 9,
         "anilistId": 209219,
         "trailer": {
           "site": "youtube",
@@ -418283,11 +418363,11 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 3.93
+          "score": 3.92
         },
         {
           "episode": 2,
-          "score": 3.94
+          "score": 3.95
         },
         {
           "episode": 3,
@@ -418303,15 +418383,19 @@
         },
         {
           "episode": 6,
-          "score": 4.11
+          "score": 4.1
         },
         {
           "episode": 7,
-          "score": 4.15
+          "score": 4.12
         },
         {
           "episode": 8,
-          "score": 4.02
+          "score": 3.99
+        },
+        {
+          "episode": 9,
+          "score": 4.18
         }
       ]
     },
@@ -418335,7 +418419,7 @@
         "themes": [],
         "demographic": "",
         "synopsis": "Our story's hero and his friend Jowy are members of the Unicorn Youth Brigade, which participated in a drawn-out border dispute between the Highland Kingdom and the City- States of Jowstown. A few months earlier, a truth agreement was signed between the two forces, both of which were happy to see an end to the fighting. However, hidden under the momentary peace the fires of a new war continued to smolder...\n\n(Source: ANN)",
-        "score": 6.35,
+        "score": 6.31,
         "episodes_count": 23,
         "anilistId": 187316,
         "trailer": {
@@ -418366,23 +418450,23 @@
         },
         {
           "episode": 4,
-          "score": 3.67
-        },
-        {
-          "episode": 5,
           "score": 3.66
         },
         {
+          "episode": 5,
+          "score": 3.64
+        },
+        {
           "episode": 6,
-          "score": 3.75
+          "score": 3.73
         },
         {
           "episode": 7,
-          "score": 3.77
+          "score": 3.75
         },
         {
           "episode": 8,
-          "score": 3.71
+          "score": 3.66
         }
       ]
     },
@@ -418445,7 +418529,7 @@
         ],
         "demographic": "Josei",
         "synopsis": "At the center of a continent made up of eight kingdoms lies the Kingdom of Marronnier. Leading the nation is the female general Baribara, who has seven sons, each with a personality all his own.\n\nSleepy, benevolent, sensitive to heat, sensitive to cold, gifted with animals, proud of his swordsmanship, and always hungry—the brothers possess very different qualities, but they are united by a single goal: \"Someday, we'll rescue a princess in a cool way!\"\n\nBefore long, the brothers set out for the seven neighboring kingdoms as ambassadors. What encounters, trials, and destinies await them in these unfamiliar lands?\n\nSet in a medieval-inspired fantasy world, this tale of romance and adventure begins.\n\n(Source: MAL News)",
-        "score": 6.48,
+        "score": 6.5,
         "episodes_count": 20,
         "anilistId": 212799,
         "trailer": {
@@ -418476,7 +418560,7 @@
         },
         {
           "episode": 4,
-          "score": 4.25
+          "score": 4.26
         },
         {
           "episode": 5,
@@ -418484,7 +418568,7 @@
         },
         {
           "episode": 6,
-          "score": 4.29
+          "score": 4.3
         },
         {
           "episode": 7,
@@ -418492,11 +418576,11 @@
         },
         {
           "episode": 8,
-          "score": 4.63
+          "score": 4.61
         },
         {
           "episode": 9,
-          "score": 4.41
+          "score": 4.4
         }
       ]
     },
@@ -418523,7 +418607,7 @@
         "demographic": "Shoujo",
         "synopsis": "Noriko Tachiki has dreamt of a beautiful fantasy land for some time, though her friends think it is only her imagination. One day, on her way home, Noriko stumbles upon a bomb disguised as a paper bag that explodes right in front of her. However, instead of dying, she is transported to a mysterious forest full of strange plants and creatures.\n\nAs she begins navigating through the woods, Noriko is suddenly attacked by a giant, worm-like monster. Fortunately, she is saved by Izark Kia Tarj, a swordsman who does not speak her language. Lacking the strength to survive on her own, Noriko decides to follow her stoic savior, taking the opportunity to learn the foreign land's language and be more useful to Izark.\n\nUnbeknownst to her, Noriko is a crucial piece of an ancient prophecy. She is \"The Awakening\"—a being destined to unleash the greatest evil known as the \"Sky Demon.\" With influential people plotting to capture Noriko for her supposed powers, both she and Izark must fend for themselves and overcome a future laced with chaos.\n\n[Written by MAL Rewrite]",
         "score": 6.44,
-        "episodes_count": 8,
+        "episodes_count": 9,
         "anilistId": 209463,
         "trailer": {
           "site": "youtube",
@@ -418549,7 +418633,7 @@
         },
         {
           "episode": 3,
-          "score": 4.17
+          "score": 4.18
         },
         {
           "episode": 4,
@@ -418557,19 +418641,23 @@
         },
         {
           "episode": 5,
-          "score": 4.13
+          "score": 4.14
         },
         {
           "episode": 6,
-          "score": 4.12
+          "score": 4.11
         },
         {
           "episode": 7,
-          "score": 4.27
+          "score": 4.26
         },
         {
           "episode": 8,
-          "score": 4.24
+          "score": 4.22
+        },
+        {
+          "episode": 9,
+          "score": 4.37
         }
       ]
     },
@@ -418593,7 +418681,7 @@
         ],
         "demographic": "",
         "synopsis": "Mitsutaka Oji is a 40-year-old, handsome office worker that is admired by his colleagues. Of course, he has a secret he is trying to hide from everyone: he loves cute things. But with his nephew going to his apartment, Mitsutaka's secret is now in danger!\n\n(Source: MU)",
-        "score": 6.58,
+        "score": 6.59,
         "episodes_count": 9,
         "anilistId": 202079,
         "trailer": {
@@ -418612,11 +418700,11 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 4.13
+          "score": 4.12
         },
         {
           "episode": 2,
-          "score": 4.28
+          "score": 4.29
         },
         {
           "episode": 3,
@@ -418632,7 +418720,7 @@
         },
         {
           "episode": 6,
-          "score": 4.38
+          "score": 4.39
         },
         {
           "episode": 7,
@@ -418640,11 +418728,11 @@
         },
         {
           "episode": 8,
-          "score": 4.23
+          "score": 4.2
         },
         {
           "episode": 9,
-          "score": 4.14
+          "score": 4.15
         }
       ]
     },
@@ -418672,7 +418760,7 @@
         ],
         "demographic": "",
         "synopsis": "Second season of Hotel Inhumans.",
-        "score": 6.84,
+        "score": 6.83,
         "episodes_count": null,
         "anilistId": 199426,
         "trailer": {
@@ -418712,7 +418800,7 @@
         ],
         "demographic": "Shounen",
         "synopsis": "In Chinjuku, the city that never sleeps, there is a psychic senior police officer who has powers beyond human comprehension! His name is Meguru Choujou! Along with his judo expert partner Nao Ippongi, this hilarious duo will keep the streets clean by any means necessary!\n\n(Source: MANGA Plus)",
-        "score": 6.72,
+        "score": 6.71,
         "episodes_count": null,
         "anilistId": 200294,
         "trailer": {
@@ -418752,7 +418840,7 @@
         "demographic": "",
         "synopsis": "Misaki, a university student, feeling the weight of everyday life and uncertain about her future, she longs for adventure and something she can be truly passionate about.\n\nAt the start of the new day on campus, members of the Travel Train Club (commonly known as the Tetsuryo Club) invite Misaki to join them, as she steps into the world of railways, Misaki's heart beats with excitement for the journey that awaits her.\n\n(Source: MAL News)",
         "score": 6.5,
-        "episodes_count": 8,
+        "episodes_count": 9,
         "anilistId": 199594,
         "trailer": {
           "site": "youtube",
@@ -418770,7 +418858,7 @@
       "episodes": [
         {
           "episode": 1,
-          "score": 4.06
+          "score": 4.07
         },
         {
           "episode": 2,
@@ -418786,7 +418874,7 @@
         },
         {
           "episode": 5,
-          "score": 4.34
+          "score": 4.35
         },
         {
           "episode": 6,
@@ -418794,11 +418882,15 @@
         },
         {
           "episode": 7,
-          "score": 4.38
+          "score": 4.37
         },
         {
           "episode": 8,
-          "score": 4.39
+          "score": 4.33
+        },
+        {
+          "episode": 9,
+          "score": 4.4
         }
       ]
     },
@@ -418821,7 +418913,7 @@
         "themes": [],
         "demographic": "",
         "synopsis": "Akira Toudou, a high schooler living in northern Okinawa, lives peacefully with his mother and his older sister, Haruka. However, behind their peaceful life lies a secret passed down through their family: Haruka has inherited a mysterious power from their father, known only as \"Engine,\" and she has lived her life hiding this power from others. Akira, however, inherited nothing. He harbors an inferiority complex due to his own weakness.\n\nThen, strange events began to occur all over the world. What is the purpose of the unknown enemy closing in on Akira and his friends? Now, with the fate of the universe at stake, a brother who has nothing and a sister who has everything must find out what they can really do together.\n\n(Source: MAL News)",
-        "score": 5.61,
+        "score": 5.6,
         "episodes_count": 8,
         "anilistId": 209562,
         "trailer": {
@@ -418856,7 +418948,7 @@
         },
         {
           "episode": 5,
-          "score": 3.78
+          "score": 3.8
         },
         {
           "episode": 6,
@@ -418864,11 +418956,11 @@
         },
         {
           "episode": 7,
-          "score": 3.97
+          "score": 3.94
         },
         {
           "episode": 8,
-          "score": 4.33
+          "score": 4.34
         }
       ]
     },
@@ -418894,7 +418986,7 @@
         "themes": [],
         "demographic": "",
         "synopsis": "Second season of Kizu darake Seijo yori Houfuku wo Komete.",
-        "score": 6.68,
+        "score": 6.67,
         "episodes_count": null,
         "anilistId": 212144,
         "trailer": {
@@ -419013,7 +419105,7 @@
         ],
         "demographic": "",
         "synopsis": "In the near future, the e-sport Dark Machine has become a global phenomenon, reshaping society and even Japan's economy. The only region in Japan designated as a special economic zone for Dark Machine is Golden Valley, a city dominated by its reigning top player Ajima, the seventh person to inherit the title of Senki—the strongest player in the game.\n\nFollowing his late grandfather's last words, \"Find Senki,\" Kairi travels to Golden Valley. There, he unexpectedly meets Rudra, a girl being hunted by Ajima's group, the Aldabil. Drawn into her troubles, Kairi becomes a Dark Machine player himself. Through one intense battle after another, he begins to develop his own hidden talent.\n\nAs Kairi rises through the ranks, he moves closer to facing Senki—and to discovering the truth behind his grandfather's final message. His fight to reach the top of Dark Machine is about to begin.\n\n(Source: MAL News)",
-        "score": 5.49,
+        "score": 5.47,
         "episodes_count": null,
         "anilistId": 179876,
         "trailer": {
@@ -419049,7 +419141,7 @@
         ],
         "demographic": "",
         "synopsis": "Cardfight!! Vanguard spin-off centered on two girls aiming to become idols.\n\n(Source: Official X Account)",
-        "score": 5.94,
+        "score": 5.96,
         "episodes_count": 9,
         "anilistId": 214703,
         "trailer": {
@@ -419163,7 +419255,7 @@
         ],
         "demographic": "",
         "synopsis": "Twenty years have passed since the combining robot Dandivine defeated the mysterious invaders known as the Aposdoll. With the threat gone, the world has enjoyed a long era of peace. But for toy manufacturer Casga, whose fortunes were built on the popularity of Dandivine merchandise, that peace has come at a cost. Having relied too heavily on the legendary robot's fame, the company has steadily fallen into decline.\n\nDesperate to revive both Dandivine and his struggling business, Casga's president, Genjurou Shijima, dreams of the robot's return—even if it means disrupting the peace. Then, as if in answer to his wish, the Aposdolls suddenly reappear in Tokyo.\n\nAs panic spreads among a population that has known nothing but peace for two decades, high school student Gekiha Shijima is recruited by his uncle, Yuusaku Kuroiwa, the former main pilot of Dandivine. Drawn into the cockpit of the legendary machine, Gekiha finds himself at the center of a new battle.\n\nWhy have the Aposdolls returned after all these years? And can Dandivine rise once again to face the threat? A new chapter in the fight for humanity is about to begin.\n\n(Source: MAL News)",
-        "score": 5.3,
+        "score": 5.27,
         "episodes_count": null,
         "anilistId": 213068,
         "trailer": {
@@ -419199,7 +419291,7 @@
         "themes": [],
         "demographic": "",
         "synopsis": "No synopsis information has been added to this title. Help improve our database by adding a synopsis here.",
-        "score": 5.47,
+        "score": 5.46,
         "episodes_count": null,
         "anilistId": null,
         "trailer": {
@@ -419235,7 +419327,7 @@
         ],
         "demographic": "",
         "synopsis": "Second part of Mahou no Shimai Lulutto Lilly.",
-        "score": 6.78,
+        "score": 6.8,
         "episodes_count": 9,
         "anilistId": 209032,
         "trailer": {
@@ -419258,11 +419350,11 @@
         },
         {
           "episode": 2,
-          "score": 4.45
+          "score": 4.41
         },
         {
           "episode": 3,
-          "score": 4.43
+          "score": 4.42
         },
         {
           "episode": 4,
@@ -419286,7 +419378,7 @@
         },
         {
           "episode": 9,
-          "score": 4
+          "score": 4.62
         }
       ]
     },
@@ -419308,7 +419400,7 @@
         "themes": [],
         "demographic": "",
         "synopsis": "The story of Aoki Denshou Welsh & Shedar follows Welsh, a teenage boy from the country who loves to cook, and Shedar, a young prince who is destined to become king one day. When the two young men with very different lives are thrown together by a chance encounter, the wheels of fate begin to turn, and soon they must work together to bring about a peaceful future by stopping a cruel despot from conquering the world.\n\n(Source: Crunchyroll)",
-        "score": 6.31,
+        "score": 6.28,
         "episodes_count": null,
         "anilistId": 216895,
         "trailer": {
