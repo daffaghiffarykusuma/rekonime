@@ -46,13 +46,10 @@ test('App refreshes recommendations immediately when filters change during secon
     renderActiveFilters: App.renderActiveFilters,
     renderWatchlist: App.renderWatchlist,
     renderSeasonalFilters: App.renderSeasonalFilters,
-    renderRecommendationModes: App.renderRecommendationModes,
     renderAnimeGrid: App.renderAnimeGrid,
     updatePrefetchObserving: App.updatePrefetchObserving,
     renderRecommendations: App.renderRecommendations,
-    renderRankings: App.renderRankings,
     renderBecauseYouWatched: App.renderBecauseYouWatched,
-    renderTrending: App.renderTrending,
     resetGridPagination: App.resetGridPagination,
     updateUrlForFilters: App.updateUrlForFilters,
     updateMetaForFilters: App.updateMetaForFilters,
@@ -83,12 +80,9 @@ test('App refreshes recommendations immediately when filters change during secon
     App.renderActiveFilters = () => {};
     App.renderWatchlist = () => {};
     App.renderSeasonalFilters = () => {};
-    App.renderRecommendationModes = () => {};
     App.renderAnimeGrid = () => {};
     App.updatePrefetchObserving = () => {};
-    App.renderRankings = () => {};
     App.renderBecauseYouWatched = () => {};
-    App.renderTrending = () => {};
     App.resetGridPagination = () => {};
     App.updateUrlForFilters = () => {};
     App.updateMetaForFilters = () => {};

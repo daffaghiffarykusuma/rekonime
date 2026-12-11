@@ -2,27 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderDetailContent } from '../../src/features/detail/detail-presentation.ts';
 
-const escapeHtml = (value) => String(value ?? '')
-  .replaceAll('&', '&amp;')
-  .replaceAll('<', '&lt;')
-  .replaceAll('>', '&gt;')
-  .replaceAll('"', '&quot;')
-  .replaceAll("'", '&#39;');
-
 const createRenderOptions = (overrides = {}) => ({
-  escapeHtml,
-  escapeAttr: escapeHtml,
-  sanitizeImageUrl: (value) => value || '',
-  sanitizeClassList: (...classes) => classes.filter(Boolean).join(' '),
-  sanitizeClassToken: (value) => String(value).replace(/[^a-zA-Z0-9_-]/g, ''),
-  buildImageSrcset: (cover) => ({ src: cover || '', srcset: '', sizes: '', fallback: '' }),
-  getImageDimensions: () => ({ width: 150, height: 210 }),
-  getImageFallbackAttrs: () => '',
+  buildImageAttributes: ({ coverUrl = '' } = {}) => `src="${coverUrl}" width="150" height="210"`,
   getEpisodeCount: (anime) => anime.episodes?.length || anime.episodeCount || 0,
-  renderSynopsis: (value) => value ? `<p>${escapeHtml(value)}</p>` : '',
-  renderSynopsisLoading: () => '<p>Loading synopsis</p>',
   renderTrailerSection: () => '<section id="detail-trailer"></section>',
-  renderReviewsLoading: () => '<p>Loading reviews</p>',
   renderWatchlistControls: () => '<div class="watchlist-controls"></div>',
   ...overrides
 });

@@ -13,27 +13,25 @@
 
 ### Catalog Loading
 - Runtime module: `src/features/catalog/catalog-loader.ts`
-- Runtime TypeScript entrypoint: `src/features/catalog/catalog-loader.ts`
 - Payload module: `src/features/catalog/catalog-payload.ts`
-- Payload TypeScript entrypoint: `src/features/catalog/catalog-payload.ts`
 - Service TypeScript entrypoints: `src/features/catalog/catalog-cache.ts`, `src/shared/services/cache-manager.ts`, `src/shared/services/logger.ts`
 - App handoff: `src/app/app.ts` (`applyCatalogPayload`, render/filter/meta refresh); App and Detail Experience call Catalog Runtime directly rather than mirroring its commands
 - Inputs: catalog JSON payloads (full index, detail chunks, embedded fallback)
-- Outputs: normalized `App.animeData`, filter options, score profile
+- Outputs: normalized `App.animeData`, hydrated `scoreProfile`, filter options
 - Episode evidence: normalization preserves `declaredEpisodeCount` separately from the observed/progress `episodeCount`; absent declared totals stay unknown through repeated normalization and rating recalculation. Detail enrichment can add declared evidence without discarding a known index total.
 - Runtime index omits `searchText` and `detailPath`; normalization builds search variants from all title fields, and Catalog Runtime derives detail URLs from the encoded anime ID. Build checks verify each derived chunk exists and enforce raw and gzip index budgets.
-- Interface: load the initial/full catalog, track scheduled and active loads, and enrich a requested anime through detail chunks; Catalog Runtime owns detail readiness, request deduplication, requested-title acceptance, Catalog Payload normalization, merging into the current catalog, and accepted-detail bookkeeping. Network fetching and full-catalog cache access stay private to the runtime.
-- Load state: Catalog Runtime owns full-catalog status, the scheduled and active full loads, the interaction trigger, and detail-chunk bookkeeping. Callers ask the runtime (`isFullLoaded`, `hasInteractionCaptured`, `getScheduledFullLoadHandle`) instead of mirroring its state onto the App.
-- Catalog changes: App Shell applies one invalidation policy in `handleCatalogChange({ reason, ids })`. A replacement (`applyCatalogPayload`) drops the sort order, cached grid cards, visible-card tracking, and every detail view; a detail enrichment drops the sort order and the enriched titles' detail views and refreshes Watchlist Snapshots. Reused grid cards are refreshed in place.
+- Interface: load the initial/full catalog, manage interaction triggers, and enrich a requested anime through detail chunks; Catalog Runtime owns detail readiness, request deduplication, requested-title acceptance, embedded-script fallback loading, Catalog Payload normalization (once, never double-normalized), merging into the current catalog, and accepted-detail bookkeeping. Network fetching, full-catalog cache access, and session handles stay private to the runtime.
+- Load state: Catalog Runtime owns full-catalog status, active full loads, interaction triggers, and detail-chunk bookkeeping behind read-only getters (`isFullLoaded`, `hasInteractionCaptured`) with no external session mutators.
+- Catalog changes: App Shell applies one invalidation policy in `handleCatalogChange({ reason, ids })`. Both replacements and enrichments invalidate the Browse View Filtering sort cache; replacements drop cached grid cards, visible-card tracking, and every detail view; enrichments drop only the enriched titles' detail views and refresh Watchlist Snapshots. Reused grid cards are refreshed in place.
 - Detail enrichment effects: one App adapter callback signals `{ reason: 'enriched', ids }` after acceptance. Rejected chunks remain retryable; accepted empty-episode chunks are remembered. Detail Experience refreshes only when enrichment returns a different record for the still-open title.
-- Side effects: catalog network/cache events (`rekonime:data-load-*`, `emitCatalogEvent`); `src/features/catalog/catalog-payload.ts` owns payload acceptance, normalization, score-profile validation, validation handoff, render-ready catalog state, and downstream refresh intent; the App Shell applies document, cache, Snapshot, Airing Schedule, and filter effects from that intent
+- Side effects: catalog network/cache events (`rekonime:data-load-*`, `emitCatalogEvent`); `src/features/catalog/catalog-payload.ts` owns payload acceptance, normalization, score-profile validation, lazy Stats hydration (`hydrateStats`), render-ready catalog state, and downstream refresh intent; the App Shell applies document, cache, Snapshot, Airing Schedule, and filter effects from that intent
 
 ### Browse View Filtering
-- Runtime module: `src/features/discovery/browse-filtering.ts`
-- Inputs: Catalog Payload anime records, URL filter parameters, search text, selected facets, and available facet options
-- Outputs: filtered anime list, normalized active filters, available facet options, active-filter summary items, and filter metadata inputs
-- Interface: parse and write browse filter URL state, canonicalize selected facet values, extract available facet options, prepare and score catalog search matches, apply selected facets and search text, and build active-filter and metadata summaries
-- Side effects: none; App Shell owns DOM rendering, history mutation, and metadata application after consuming Browse View Filtering output
+- Runtime module: `src/features/discovery/browse-filtering.ts` (`createBrowseViewFiltering` + `BrowseFiltering`)
+- Inputs: Catalog Payload anime records, URL filter and `?search=` parameters, facet/seasonal toggles, search text, sort metric, and Taste Profile scoring callback
+- Outputs: filtered anime list, sorted slices (with lazy partial-to-full idle sort caching), normalized active filters, available facet options, sort options, header-search dropdown state, active-filter summary items, and filter metadata inputs
+- Interface: stateful browse session (`setCatalog`, `toggleFacet`, `toggleSeasonYear`, `clearFilters`, `setSort`, `apply`, `getSortedData`, `ensureFullSort`, `invalidateSortCache`, `updateHeaderSearch`, `syncFromUrl`, `syncFiltersToUrl`, `syncSearchToUrl`, `buildUrl`, `stripBrowseParamsFromUrl`)
+- Side effects: browser History/canonical URL updates and idle full-sort scheduling through injected adapters; App Shell owns DOM rendering and metadata application after consuming Browse View Filtering output
 
 ### Taste Profile
 - Runtime module: `src/features/preferences/taste-profile.ts`
@@ -51,12 +49,28 @@
 - Side effects: delegates storage writes to Taste Profile and Watchlist Lifecycle and keeps a short-lived recovery journal across the two writes; App Shell owns file reading, rendering, and user feedback
 - Contract rules: reject unsupported versions, invalid Watchlist Entries, and duplicate Watchlist Entry ids before writing; recompute inferred Taste Profile evidence from the restored or retained Watchlist Lifecycle
 
+### Viewing Preferences & Personal Data Coordination
+- Runtime module: `src/features/preferences/viewing-preferences.ts` (`createViewingPreferences`, `createPersonalDataCoordinator`)
+- Inputs: persisted `rekonime.settings` and backup timestamps, viewport predicate, JSON backup files, and cross-tab `storage` events
+- Outputs: playback/accessibility preferences, trailer embed/autoplay policy, backup status labels, download/restore outcomes, and coordinated multi-store refresh calls through a host port
+- Interface: `createViewingPreferences` (`get`, `load`, `update`, `applyAccessibilityAttributes`, `shouldEmbedTrailers`, `shouldAutoplayTrailers`, `getBackupStatusLabel`, `recordBackupExport`, `syncBackupStatusElements`); `createPersonalDataCoordinator` (`exportBackup`, `restoreFromFile`, `handleExternalStorageChange`)
+- Shared across Home and Watchlist pages: the dedicated Watchlist page exports and restores backups directly through this coordinator without booting the full Home App Shell
+- Side effects: `rekonime.settings` / backup-timestamp storage writes, root accessibility `data-*` attributes, JSON download adapter, and host notifications
+
 ### Discovery
 - Runtime module: `src/features/discovery/discovery.js`
 - Inputs: Taste Profile-prepared weighted candidates, quality requirements, Catalog Payload anime records, and current date
 - Outputs: Surprise Me selection, seasonal filter choices, trending titles, and weekly popularity
 - Interface: apply quality gates and weighted random selection to prepared candidates; calculate seasonal, trending, and weekly catalog exploration models
 - Side effects: Discovery analytics only; Taste Profile owns preference and Watchlist Lifecycle evidence interpretation
+
+### Viewing Preferences & Personal Data Coordination
+- Runtime module: `src/features/preferences/viewing-preferences.ts` (`createViewingPreferences`, `createPersonalDataCoordinator`)
+- Inputs: persisted `rekonime.settings` and backup timestamps, viewport predicate, JSON backup files, and cross-tab `storage` events
+- Outputs: playback/accessibility preferences, trailer embed/autoplay policy, backup status labels, download/restore outcomes, and coordinated multi-store refresh calls through a host port
+- Interface: `createViewingPreferences` (`get`, `load`, `update`, `applyAccessibilityAttributes`, `shouldEmbedTrailers`, `shouldAutoplayTrailers`, `getBackupStatusLabel`, `recordBackupExport`, `syncBackupStatusElements`); `createPersonalDataCoordinator` (`exportBackup`, `restoreFromFile`, `handleExternalStorageChange`)
+- Shared across Home and Watchlist pages: the dedicated Watchlist page exports and restores backups directly through this coordinator without booting the full Home App Shell
+- Side effects: `rekonime.settings` / backup-timestamp storage writes, root accessibility `data-*` attributes, JSON download adapter, and host notifications
 
 ### Discovery Shortlist
 - Runtime module: `src/features/discovery/discovery-shortlist.ts`
@@ -73,16 +87,14 @@
 - Airing dashboard adapter: `src/features/watchlist/watchlist-airing-dashboard-adapter.ts`
 - Lifecycle module: `src/features/watchlist/watchlist-state.js`
 - Lifecycle runtime module: `src/features/watchlist/watchlist-lifecycle-runtime.ts`
-- Page interactions module: `src/features/watchlist/watchlist-page-interactions.ts`
-- Page renderer module: `src/features/watchlist/watchlist-page-renderer.ts`
-- Page runtime module: `src/features/watchlist/watchlist-page-runtime.ts`
+- Dedicated Watchlist Page module: `src/features/watchlist/watchlist-page.ts` (`createWatchlistPage`)
 - Presentation module: `src/features/watchlist/watchlist-entry-presentation.ts`
 - Shared TypeScript contracts: `src/features/watchlist/contracts/watchlist-lifecycle.ts`
 - Storage key: `rekonime.watchlist`
 - Interface: load entries, migrate legacy bookmarks, update status/progress, refresh snapshots, expose filtered entries/items, and build transition envelopes for adapters
 - Lifecycle runtime interface: `setStatus`, `setProgress`, `adjustProgress`, `advanceProgress`, `setLoved`, `toggleLoved`, `selectForLater`, `undoSelection`, `applyImport` + `applyEffects`, and `prepareEntries`. Each page creates the runtime once with `host` ports (`updateControls`, `renderWatchlist`, `renderContinueWatching`, `emit`, `scheduleDashboard`, `announce`, `announceFailure`, `refreshTasteProfile`, `updateTasteProfileUi`, `renderRecommendations`), leaving out what it cannot do. Ordinary commands apply their effects through the host before returning, so both pages report storage failures, emit `rekonime:watchlist-updated`, and refresh Taste Profile evidence the same way. Imports return first so Watchlist Import can commit its stage, then call `applyEffects`.
-- Episode totals: one rule (`resolveEpisodeTotal`) uses the catalog total when the title is loaded, otherwise the Snapshot total. `advanceProgress` counts the next episode, or completes the title once progress reaches that total; the promoted Watching entry labels its button with the same rule.
-- Side effects: storage writes only; Watchlist Lifecycle Runtime owns shared home/watchlist mutation, ordinary transition snapshot resolution, transition envelopes, effect application through host ports, legacy migration and Snapshot backfill for display (`prepareEntries`); the pure MAL import planner builds detached creation Snapshots from the full Catalog Payload before the Runtime commits the batch; Watchlist Airing Dashboard Adapter owns shared home/watchlist lazy dashboard loading, controller caching, idle scheduling, cancellation, scheduled data-source resolution, controller options, and update failure logging; Watchlist Page Renderer owns filter-chip markup, card DOM assembly, empty-state class updates, and dashboard render scheduling; Watchlist Page Interactions owns page-level DOM event listeners, filter changes, card opening, image fallback, settings, and sync events (ignoring the page's own transitions, which already re-render through its host); Watchlist Page Runtime translates page DOM actions into Watchlist Lifecycle Runtime commands; Watchlist Entry presentation owns shared control labels, progress visibility, total text, and detail/watchlist page adapters
+- Episode totals: one rule (`resolveEpisodeTotal`) uses the catalog total when the title is loaded, otherwise the Snapshot total. `advanceProgress`, `buildContinueWatchingModel`, `getEpisodeCountFromItem`, and `getWatchingNextStepLabel` all share this same rule.
+- Side effects: storage writes only; Watchlist Lifecycle Runtime owns shared home/watchlist mutation, ordinary transition snapshot resolution, transition envelopes, effect application through host ports, legacy migration and Snapshot backfill for display (`prepareEntries`); the pure MAL import planner builds detached creation Snapshots from the full Catalog Payload before the Runtime commits the batch; Watchlist Airing Dashboard Adapter owns shared home/watchlist lazy dashboard loading, controller caching, idle scheduling, cancellation, scheduled data-source resolution, controller options, and update failure logging; Watchlist Page (`watchlist-page.ts`) owns the dedicated page's filter chips, card rendering, DOM event delegation, self-update suppression, focus restoration, cross-tab sync, and lazy detail/settings handoff; Watchlist Entry presentation owns shared control labels, progress visibility, total text, next-step labels, Continue Watching model, and detail/watchlist page control adapters
 - Contract surface: `WatchlistEntry`, `Snapshot`, `WatchlistPersistedPayload`, `WatchlistTransitionResult`, `WatchlistControlModel`, `WatchlistDisplayModel`, and `WatchlistLifecycleEventMap`
 - Discovery selection: `selectForLater` persists Planned and returns an opaque, runtime-local Undo receipt only after success. `undoSelection` reloads current entries, rejects conflicting changes to the selected entry, and commits only that entry's reversal. Unrelated entries and refreshed catalog Snapshots survive Undo; failed persistence keeps the receipt retryable. Discovery Shortlist retains the latest selected title as an inline confirmation for the current decision context, outside the ranked recommendation pool.
 
@@ -96,12 +108,13 @@
 
 ### Detail Experience
 - Stable TypeScript entry point: `src/features/detail/detail-experience.ts`
-- The session owner is available before the first detail request; presentation and media implementations download only when opened. It owns loading/error markup, cancellation, and retry with the original deep-link options. `src/features/discovery/rating-evidence.ts` owns the rating read model (Episode Rating Strength, Community Score, evidence label, opening/stability/finish signals, and the headline signal) shared by browse cards, recommendation cards, similar titles, and detail presentation.
+- The session owner is available before the first detail request; presentation and media implementations download only when opened. It owns loading/error markup, cancellation, `?anime=` URL reading/writing, synopsis resolution/rendering (`src/features/detail/detail-synopsis.ts`), and retry with the original deep-link options. `src/features/discovery/rating-evidence.ts` owns the complete rating read model (Episode Rating Strength, Community Score, evidence label, `detailEvidenceNote`, opening/stability/finish signals, and the headline signal) shared by browse cards, recommendation cards, similar titles, and detail presentation.
 - Media module: `src/features/detail/detail-media.ts`
+- Synopsis module: `src/features/detail/detail-synopsis.ts`
 - Private Reviews implementation: `src/features/detail/reviews.js`, lazy-loaded by Detail Experience with Jikan and AniList as external adapters
-- Presentation module: `src/features/detail/detail-presentation.ts`
-- App handoff: `src/app/app.ts` (`showAnimeDetail`, detail markup builders, image helpers, trailer settings policy)
-- Interface: `open`, `close`, `retry`, `syncWithUrl`, `getCurrentAnimeId`, `invalidate`, `refreshCommunityReviews`, `refreshTrailerSection`, and `toggleTrailerPlayback`. App Shell reads the active title through a getter; it owns no mutable detail identity, request counter, loading promise, or markup cache.
+- Presentation module: `src/features/detail/detail-presentation.ts` (imports shared `src/shared/security/html-escape.ts` directly)
+- App handoff: `src/app/app.ts` passes a narrow explicit host port (catalog/snapshot lookup, watchlist controls, image attributes, trailer policy, modal visibility, and metadata hooks); Detail Experience never receives the mutable App Shell object
+- Interface: `open`, `close`, `retry`, `syncWithUrl`, `getCurrentAnimeId`, `getAnimeIdFromUrl`, `buildUrlForAnime`, `invalidate`, `refreshCommunityReviews`, `refreshTrailerSection`, and `toggleTrailerPlayback`. App Shell reads the active title through a getter; it owns no mutable detail identity, request counter, loading promise, or markup cache.
 - Inputs: anime id, review provider results, trailer metadata and settings policy, detail URL state (`?anime=...`)
 - Outputs: modal visibility, one visible review refresh outcome, refreshed synopsis/reviews, trailer presentation and playback state, cached detail HTML, detail URL synchronization
 - Side effects: history state, metadata updates, review provider/cache access and rendering, trailer rendering/playback/cleanup, full-catalog deep-link fallback, modal-open telemetry
@@ -124,11 +137,10 @@
 - Side effects: none (pure sanitization helpers)
 
 ### Shared Image Proxy
-- Entry point: `src/shared/runtime/image-proxy.js`
-- Runtime module: `src/shared/runtime/image-proxy-runtime.js`
-- Inputs: image URL, display intent, dimensions, loading priority, placeholder, storage key, and status TTL/probe config
-- Outputs: complete image-delivery decision, proxy status, availability checks, and fallback transition
-- Interface: resolve primary URL, fallback chain, dimensions, loading hints, and proxy use through one decision; apply image failures through the same module
+- Runtime module: `src/shared/runtime/image-proxy-runtime.ts`
+- Inputs: image URL, display intent, named size preset or dimensions, loading priority, placeholder, storage key, and status TTL/probe config (with canonical defaults for `ALLOWED_IMAGE_HOSTS`, `DEFAULT_IMAGE_DIMENSIONS`, TTL, and probe timeout)
+- Outputs: complete image-delivery decision, HTML attribute string (`buildImageAttributes`), direct DOM element application (`applyImageToElement`), proxy status, availability checks, and fallback transition
+- Interface: resolve primary URL, fallback chain, dimensions, loading hints, and proxy use through one decision; apply image attributes and failures through the same module across Home, Detail, Watchlist, and Airing Dashboard
 - Side effects: localStorage reads/writes for proxy health status
 - Fresh visits use original covers until the proxy health check succeeds. Failed proxies retry the original cover; unavailable covers end at the embedded `image-placeholder.js` image without another network request. Fallback transitions clear responsive image candidates and stop at the embedded image.
 

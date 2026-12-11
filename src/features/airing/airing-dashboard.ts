@@ -1,5 +1,7 @@
 // @ts-nocheck
 import { setHTML } from '../../shared/security/trusted-types.js';
+import { escapeHtml, escapeAttr } from '../../shared/security/html-escape.ts';
+import { sanitizeCoverImageUrl } from '../../shared/runtime/image-proxy-runtime.ts';
 import {
   PLACEHOLDER_COVER,
   buildAiringDashboardModel,
@@ -16,15 +18,6 @@ export {
   formatCountdownLabel,
   formatLocalDateTimeLabel
 };
-
-const escapeHtml = (value) => String(value ?? '')
-  .replace(/&/g, '&amp;')
-  .replace(/</g, '&lt;')
-  .replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;')
-  .replace(/'/g, '&#39;');
-
-const escapeAttr = (value) => escapeHtml(value);
 
 const renderSummaryCards = (model) => {
   if (!model || model.eligibleEntries === 0) return '';
@@ -45,11 +38,13 @@ const renderSummaryCards = (model) => {
 };
 
 const renderAiringCards = (items) => {
-  return items.map((item) => `
+  return items.map((item) => {
+    const safeCover = sanitizeCoverImageUrl(item.cover) || PLACEHOLDER_COVER;
+    return `
     <article class="airing-card" data-action="open-anime" data-anime-id="${escapeAttr(item.id)}" role="button" tabindex="0"
       aria-label="Open details for ${escapeAttr(item.title)}">
       <div class="airing-card-media">
-        <img class="airing-card-cover" src="${escapeAttr(item.cover)}" data-fallback-src="${escapeAttr(PLACEHOLDER_COVER)}"
+        <img class="airing-card-cover" src="${escapeAttr(safeCover)}" data-fallback-src="${escapeAttr(PLACEHOLDER_COVER)}"
           alt="${escapeAttr(item.title)}" loading="lazy" decoding="async" width="96" height="144">
       </div>
       <div class="airing-card-body">
@@ -66,7 +61,8 @@ const renderAiringCards = (items) => {
         <p class="airing-card-footnote">${escapeHtml(item.readinessLabel)}</p>
       </div>
     </article>
-  `).join('');
+  `;
+  }).join('');
 };
 
 const setSectionVisibility = (section, visible) => {

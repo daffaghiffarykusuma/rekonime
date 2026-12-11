@@ -3,6 +3,7 @@ import {
   setHTML
 } from '../../shared/security/trusted-types.js';
 import { CatalogPayload } from '../catalog/catalog-payload.ts';
+import { getSynopsisForAnime, renderSynopsis } from './detail-synopsis.ts';
 
 const DETAIL_ERROR_MESSAGES = {
   catalog: 'We could not find that anime in the current catalog.',
@@ -33,8 +34,15 @@ const renderFailedReviews = () => `
   </div>
 `;
 
-const createDetailExperience = (app, dependencies = {}) => {
+const defaultPerformanceNow = () => (
+  typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now()
+);
+
+const createDetailExperience = (host, dependencies = {}) => {
   const catalogRuntime = dependencies.catalogRuntime;
+  const synopsisCache = dependencies.synopsisCache;
   let presentation;
   let media;
   let viewPromise;
@@ -42,29 +50,110 @@ const createDetailExperience = (app, dependencies = {}) => {
   let reviewRequest = 0;
   const detailCache = new Map();
   const cacheMaxSize = dependencies.cacheMaxSize || 10;
+
+  const getPerformanceNow = () => (
+    typeof host.getPerformanceNow === 'function' ? host.getPerformanceNow() : defaultPerformanceNow()
+  );
+  const getLogger = () => (typeof host.getLogger === 'function' ? host.getLogger() : null);
+  const getLocationHref = () => (
+    typeof dependencies.getLocationHref === 'function'
+      ? dependencies.getLocationHref()
+      : (typeof window !== 'undefined' ? window.location.href : '')
+  );
+  const normalizeHomePath = (url) => {
+    if (typeof host.normalizeHomePath === 'function') {
+      host.normalizeHomePath(url);
+    }
+  };
+  const buildCanonicalUrl = (sourceUrl) => (
+    typeof host.buildCanonicalUrl === 'function' ? host.buildCanonicalUrl(sourceUrl) : sourceUrl
+  );
+  const setCanonicalUrl = (url) => {
+    if (typeof host.setCanonicalUrl === 'function') {
+      host.setCanonicalUrl(url);
+    }
+  };
+
+  const getAnimeIdFromUrl = () => {
+    try {
+      const href = getLocationHref();
+      if (!href) return '';
+      const url = new URL(href);
+      const animeId = url.searchParams.get('anime');
+      return animeId ? animeId.trim() : '';
+    } catch {
+      return '';
+    }
+  };
+
+  const buildUrlForAnime = (animeId) => {
+    try {
+      const base = (typeof host.getBasePageUrl === 'function' ? host.getBasePageUrl() : '') || getLocationHref();
+      if (!base) return '';
+      const url = new URL(base);
+      normalizeHomePath(url);
+      if (animeId) {
+        url.searchParams.set('anime', animeId);
+      } else {
+        url.searchParams.delete('anime');
+      }
+      return url.toString();
+    } catch {
+      return '';
+    }
+  };
+
+  const updateUrlForAnime = (animeId, { replace = false } = {}) => {
+    try {
+      const href = getLocationHref();
+      if (!href) return '';
+      const url = new URL(href);
+      const currentAnimeId = url.searchParams.get('anime');
+      normalizeHomePath(url);
+
+      if (animeId) {
+        if (currentAnimeId === animeId && !replace) return url.toString();
+        url.searchParams.set('anime', animeId);
+      } else {
+        if (!currentAnimeId && !replace) return url.toString();
+        url.searchParams.delete('anime');
+      }
+
+      const newUrl = url.toString();
+      const historyApi = dependencies.history || (typeof window !== 'undefined' ? window.history : null);
+      const method = replace ? 'replaceState' : 'pushState';
+      historyApi?.[method]?.({ animeId: animeId || null }, '', newUrl);
+      setCanonicalUrl(buildCanonicalUrl(newUrl));
+      return newUrl;
+    } catch {
+      return '';
+    }
+  };
+
   const loadView = dependencies.loadView || (() => Promise.all([
     import('./detail-presentation.ts'), import('./detail-media.ts')
-  ]).then(([presentation, { createDetailMedia }]) => ({ presentation, createDetailMedia })));
+  ]).then(([presentationModule, { createDetailMedia }]) => ({ presentation: presentationModule, createDetailMedia })));
+
   const ensureView = () => {
     if (!viewPromise) {
-      viewPromise = loadView().then(view => {
+      viewPromise = loadView().then((view) => {
         presentation = view.presentation;
         media = view.createDetailMedia({
-          escapeAttr: app.escapeAttr.bind(app),
-          shouldEmbedTrailers: app.shouldEmbedTrailers.bind(app),
-          shouldAutoplayTrailers: app.shouldAutoplayTrailers.bind(app)
+          shouldEmbedTrailers: () => Boolean(host.shouldEmbedTrailers?.()),
+          shouldAutoplayTrailers: () => Boolean(host.shouldAutoplayTrailers?.())
         });
-      }).catch(error => { viewPromise = null; throw error; });
+      }).catch((error) => { viewPromise = null; throw error; });
     }
     return viewPromise;
   };
+
   let reviewsServicePromise = null;
   let activeAnime = null;
   let activeSynopsis = '';
   const loadReviewsService = dependencies.loadReviewsService || (() => {
     if (!reviewsServicePromise) {
       reviewsServicePromise = import('./reviews.js')
-        .then(module => module.ReviewsService)
+        .then((module) => module.ReviewsService)
         .catch((error) => {
           reviewsServicePromise = null;
           throw error;
@@ -72,6 +161,7 @@ const createDetailExperience = (app, dependencies = {}) => {
     }
     return reviewsServicePromise;
   });
+
   const getDetailElements = () => {
     const modal = document.getElementById('detail-modal');
     return {
@@ -80,23 +170,19 @@ const createDetailExperience = (app, dependencies = {}) => {
       modalContent: modal?.querySelector('.modal-content') || null
     };
   };
+
+  const getAnimeData = () => {
+    const list = host.getAnimeData?.();
+    return Array.isArray(list) ? list : [];
+  };
+
   const renderContent = (anime, synopsis = '') => presentation.renderDetailContent(anime, {
-    animeData: app.animeData,
+    animeData: getAnimeData(),
     synopsis,
-    escapeHtml: app.escapeHtml.bind(app),
-    escapeAttr: app.escapeAttr.bind(app),
-    sanitizeImageUrl: app.sanitizeImageUrl.bind(app),
-    sanitizeClassList: app.sanitizeClassList.bind(app),
-    sanitizeClassToken: app.sanitizeClassToken.bind(app),
-    buildImageSrcset: app.buildImageSrcset.bind(app),
-    getImageDimensions: (kind) => app.getImageProxyRuntime().getDimensions(kind),
-    getImageFallbackAttrs: app.getImageFallbackAttrs.bind(app),
-    getEpisodeCount: (anime) => CatalogPayload.getEpisodeCount(anime),
-    renderSynopsis: app.renderSynopsis.bind(app),
-    renderSynopsisLoading: presentation.renderSynopsisLoading,
+    buildImageAttributes: (options) => host.buildImageAttributes(options),
+    getEpisodeCount: (entry) => CatalogPayload.getEpisodeCount(entry),
     renderTrailerSection: media.render,
-    renderReviewsLoading: presentation.renderReviewsLoading,
-    renderWatchlistControls: app.renderWatchlistControls.bind(app)
+    renderWatchlistControls: (entry) => host.renderWatchlistControls?.(entry) || ''
   });
 
   const getCached = (animeId) => {
@@ -127,7 +213,7 @@ const createDetailExperience = (app, dependencies = {}) => {
   };
 
   const syncWithUrl = ({ updateUrl = true } = {}) => {
-    const animeId = app.getAnimeIdFromUrl();
+    const animeId = getAnimeIdFromUrl();
     if (animeId) {
       if (session?.animeId !== animeId) {
         return open(animeId, { updateUrl, deepLink: true });
@@ -155,7 +241,7 @@ const createDetailExperience = (app, dependencies = {}) => {
     if (!Number.isFinite(parsedMalId)) {
       if (synopsisSection) {
         if (fallbackSynopsis) {
-          setHTML(synopsisSection, app.renderSynopsis(fallbackSynopsis));
+          setHTML(synopsisSection, renderSynopsis(fallbackSynopsis));
         } else {
           synopsisSection.replaceChildren();
         }
@@ -173,7 +259,7 @@ const createDetailExperience = (app, dependencies = {}) => {
       if (synopsisSection) {
         const synopsis = data.description || fallbackSynopsis;
         if (synopsis) {
-          setHTML(synopsisSection, reviewsService.renderSynopsis(synopsis));
+          setHTML(synopsisSection, renderSynopsis(synopsis));
         } else {
           synopsisSection.replaceChildren();
         }
@@ -182,11 +268,11 @@ const createDetailExperience = (app, dependencies = {}) => {
         setHTML(reviewsSection, reviewsService.renderReviewsSection(data, 'positive'));
         reviewsService.initTabSwitching(data);
       }
-      if (data.description) app.updateMetaForAnime(anime, data.description);
+      if (data.description) host.updateMetaForAnime?.(anime, data.description);
       return { status: 'loaded' };
     } catch (error) {
       if (!isCurrent()) return { status: 'stale' };
-      const logger = app.getLogger();
+      const logger = getLogger();
       if (logger?.error) {
         logger.error('Failed to load reviews', { error });
       } else {
@@ -215,11 +301,11 @@ const createDetailExperience = (app, dependencies = {}) => {
   const refreshCommunityReviews = () => {
     const anime = activeAnime;
     if (!anime) return Promise.resolve({ status: 'unavailable' });
-    return loadCommunityReviews(anime, activeSynopsis || app.getSynopsisForAnime(anime));
+    return loadCommunityReviews(anime, activeSynopsis || getSynopsisForAnime(anime, synopsisCache));
   };
 
   const close = ({ updateUrl = true } = {}) => {
-    app.getRuntimeCapabilities().setModalVisibility('detail-modal', false);
+    host.setModalVisibility?.('detail-modal', false);
     session = null;
     reviewRequest += 1;
     media?.cleanup();
@@ -227,13 +313,13 @@ const createDetailExperience = (app, dependencies = {}) => {
     activeSynopsis = '';
 
     if (updateUrl) {
-      app.updateUrlForAnime(null);
+      updateUrlForAnime(null);
     }
-    app.updateMetaForFilters();
+    host.updateMetaForFilters?.();
   };
 
   const open = async (animeId, { updateUrl = true, deepLink = false } = {}) => {
-    const openStart = app.getPerformanceNow();
+    const openStart = getPerformanceNow();
     // Identity belongs to an opening, not a title: the same title can be reopened.
     const owner = { animeId: normalizeDetailKey(animeId), options: { updateUrl, deepLink } };
     session = owner;
@@ -244,45 +330,46 @@ const createDetailExperience = (app, dependencies = {}) => {
     const { modal, content } = getDetailElements();
     if (!modal || !content) { session = null; return false; }
     setHTML(content, presentation ? presentation.renderDetailSkeleton() : '<p role="status">Loading details...</p>');
-    app.getRuntimeCapabilities().setModalVisibility('detail-modal', true, { initialFocusSelector: '#close-detail' });
+    host.setModalVisibility?.('detail-modal', true, { initialFocusSelector: '#close-detail' });
     try {
       await ensureView();
       if (session !== owner) return false;
-      let anime = app.animeData.find(entry => entry?.id === owner.animeId) || null;
+      let anime = getAnimeData().find((entry) => entry?.id === owner.animeId) || null;
       // The Catalog Runtime returns at once when the full catalog is already loaded.
       if (!anime && deepLink) {
         await catalogRuntime.loadFullCatalog();
         if (session !== owner) return false;
-        anime = app.animeData.find(entry => entry?.id === owner.animeId) || null;
+        anime = getAnimeData().find((entry) => entry?.id === owner.animeId) || null;
       }
       if (!anime) {
-        const key = app.normalizeWatchlistId(owner.animeId);
-        anime = key ? app.getWatchlistSnapshot(key) : null;
+        anime = owner.animeId ? (host.getWatchlistSnapshot?.(owner.animeId) || null) : null;
       }
       if (!anime) {
-        if (updateUrl) app.updateUrlForAnime(null, { replace: true });
-        app.resetMetaToDefault();
+        if (updateUrl) updateUrlForAnime(null, { replace: true });
+        host.resetMetaToDefault?.();
         setHTML(content, renderDetailErrorState(deepLink ? 'deepLink' : 'catalog'));
-        app.emitAppEvent('rekonime:modal-opened', {
-          animeId: owner.animeId, durationMs: Math.round(app.getPerformanceNow() - openStart),
-          cached: false, status: 'not_found'
+        host.emitEvent?.('rekonime:modal-opened', {
+          animeId: owner.animeId,
+          durationMs: Math.round(getPerformanceNow() - openStart),
+          cached: false,
+          status: 'not_found'
         });
         return false;
       }
-      if (updateUrl) app.updateUrlForAnime(anime.id);
+      if (updateUrl) updateUrlForAnime(anime.id);
       renderAnime(anime, owner);
       // Enrichment belongs to this opening, including a close/reopen of the same ID.
-      void catalogRuntime.loadAnimeDetailChunk(anime.id).then(detailAnime => {
+      void catalogRuntime.loadAnimeDetailChunk(anime.id).then((detailAnime) => {
         if (session !== owner || !detailAnime || detailAnime === anime) return;
         detailCache.delete(anime.id);
         renderAnime(detailAnime, owner);
-      }).catch(error => {
-        if (session === owner) app.getLogger()?.warn?.('Unable to enrich details', { error });
+      }).catch((error) => {
+        if (session === owner) getLogger()?.warn?.('Unable to enrich details', { error });
       });
       return true;
     } catch (error) {
       if (session !== owner) return false;
-      app.getLogger()?.warn?.('Unable to load details', { error });
+      getLogger()?.warn?.('Unable to load details', { error });
       setHTML(content, '<p role="alert">Details could not load. Check your connection and try again.</p><button type="button" class="btn btn-primary" data-action="retry-detail">Retry details</button>');
       return false;
     }
@@ -291,7 +378,7 @@ const createDetailExperience = (app, dependencies = {}) => {
   const renderAnime = (anime, owner) => {
     if (session !== owner) return;
     const animeId = anime.id;
-    const renderStart = app.getPerformanceNow();
+    const renderStart = getPerformanceNow();
     media.cleanup();
 
     const { modal, content, modalContent } = getDetailElements();
@@ -301,9 +388,9 @@ const createDetailExperience = (app, dependencies = {}) => {
     const cachedDetail = getCached(animeId);
     const hasCachedDetail = Boolean(cachedDetail);
     const reportModalOpened = (detail = {}) => {
-      app.emitAppEvent('rekonime:modal-opened', {
+      host.emitEvent?.('rekonime:modal-opened', {
         animeId,
-        durationMs: Math.round(app.getPerformanceNow() - renderStart),
+        durationMs: Math.round(getPerformanceNow() - renderStart),
         cached: hasCachedDetail,
         ...detail
       });
@@ -311,27 +398,29 @@ const createDetailExperience = (app, dependencies = {}) => {
 
     activeAnime = anime;
     reviewRequest += 1;
-    const synopsis = app.getSynopsisForAnime(anime);
+    const synopsis = getSynopsisForAnime(anime, synopsisCache);
     activeSynopsis = synopsis;
     setHTML(content, cachedDetail || renderContent(anime, synopsis));
     if (!hasCachedDetail) cache(anime.id, content.innerHTML);
-    app.updateWatchlistControls(anime.id);
+    host.updateWatchlistControls?.(anime.id);
 
     if (modalContent) {
       modalContent.scrollTop = 0;
     }
     content.scrollTop = 0;
 
-    app.updateMetaForAnime(anime, synopsis);
+    host.updateMetaForAnime?.(anime, synopsis);
     media.setup(modalContent);
 
     void refreshCommunityReviews();
-    app.updatePrefetchObserving();
+    host.onRendered?.();
     reportModalOpened({ status: 'ok' });
   };
 
   return {
     getCurrentAnimeId: () => session?.animeId || null,
+    getAnimeIdFromUrl,
+    buildUrlForAnime,
     invalidate: (animeId) => animeId == null ? detailCache.clear() : detailCache.delete(normalizeDetailKey(animeId)),
     syncWithUrl,
     refreshTrailerSection,

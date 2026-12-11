@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { CacheManager } from '../services/cache-manager.ts';
 import { setHTML } from '../security/trusted-types.js';
+import { escapeHtml } from '../security/html-escape.ts';
 
 /**
  * Keyboard Shortcuts System for Rekonime
@@ -468,9 +469,7 @@ const KeyboardShortcuts = {
      * Escape HTML for safe rendering
      */
     escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+        return escapeHtml(text);
     }
 };
 

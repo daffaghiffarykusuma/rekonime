@@ -1,8 +1,9 @@
 // @ts-nocheck
 import { CatalogCache } from './catalog-cache.ts';
-import { getDeclaredEpisodeCount, isValidCatalogPayload, normalizeAnimeData } from './catalog-payload.ts';
+import { getDeclaredEpisodeCount, isValidCatalogPayload, normalizeAnimeData, validateAnimeData } from './catalog-payload.ts';
 import { expandCatalogStats } from './catalog-stats-defaults.js';
-import { yieldToMain } from '../../shared/runtime/runtime-capabilities.ts';
+import { queueIdleTask as defaultQueueIdleTask, yieldToMain } from '../../shared/runtime/runtime-capabilities.ts';
+import { setScriptSource } from '../../shared/security/trusted-types.js';
 
 const DEFAULT_FETCH_CONFIG = {
   maxRetries: 3,
@@ -144,18 +145,144 @@ const createCatalogRuntime = ({
   getLocationProtocol = () => (typeof window !== 'undefined' ? window.location.protocol : 'https:'),
   getCurrentAnimeData = () => [],
   session = createCatalogSession(),
-  teardownFullCatalogInteractionTriggers = () => {},
+  queueIdleTask = defaultQueueIdleTask,
   cancelIdleTask = () => {},
   addPreloadHints = () => {},
   emitAppEvent = () => {},
   emitCatalogEvent = () => {},
-  loadEmbeddedData = async () => false,
+  loadEmbeddedPayload = null,
   applyCatalogPayload = async () => {},
   onAnimeDetailLoaded = () => {},
   catalogCache = CatalogCache,
   catalogCacheMaxAgeMs = 30 * 24 * 60 * 60 * 1000,
   fullCatalogTimeoutMs = 30000
 } = {}) => {
+  let embeddedDataPromise = null;
+  let interactionListeners = [];
+
+  const teardownInteractionTriggers = () => {
+    if (interactionListeners.length === 0) return;
+    interactionListeners.forEach(({ target, event, options, handler }) => {
+      if (target && typeof target.removeEventListener === 'function') {
+        target.removeEventListener(event, handler, options);
+      }
+    });
+    interactionListeners = [];
+  };
+
+  const handleInteractionTrigger = () => {
+    if (session.hasInteractionCaptured() || session.isFullLoaded()) return;
+    session.captureInteraction();
+    teardownInteractionTriggers();
+    const handle = queueIdleTask(() => {
+      session.setScheduledHandle(null);
+      return loadFullCatalog();
+    }, { timeout: 2000 });
+    session.setScheduledHandle(handle);
+  };
+
+  const setupInteractionTriggers = () => {
+    if (session.hasInteractionCaptured() || session.isFullLoaded()) return;
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (interactionListeners.length > 0) return;
+
+    const handler = () => handleInteractionTrigger();
+    const passiveOptions = { passive: true };
+
+    const register = (target, event, options = passiveOptions) => {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(event, handler, options);
+      interactionListeners.push({ target, event, options, handler });
+    };
+
+    register(window, 'scroll', passiveOptions);
+    register(window, 'wheel', passiveOptions);
+    register(window, 'touchstart', passiveOptions);
+    register(document, 'pointerdown', passiveOptions);
+    register(document, 'keydown');
+  };
+
+  const loadEmbeddedDataScript = () => {
+    if (embeddedDataPromise) return embeddedDataPromise;
+    if (typeof document === 'undefined' || !document.head) {
+      return Promise.reject(new Error('Embedded data script unavailable without document'));
+    }
+
+    embeddedDataPromise = new Promise((resolve, reject) => {
+      const timeoutMs = 10000;
+      const script = document.createElement('script');
+      setScriptSource(script, getAssetPath('js/data.js'));
+      script.async = true;
+      const cleanup = () => {
+        clearTimeout(timeoutId);
+        script.onload = null;
+        script.onerror = null;
+      };
+      const timeoutId = setTimeout(() => {
+        cleanup();
+        reject(new Error('Embedded data script load timed out'));
+      }, timeoutMs);
+      script.onload = () => {
+        cleanup();
+        resolve();
+      };
+      script.onerror = () => {
+        cleanup();
+        reject(new Error('Failed to load embedded anime data'));
+      };
+      document.head.appendChild(script);
+    });
+
+    return embeddedDataPromise.catch((error) => {
+      embeddedDataPromise = null;
+      throw error;
+    });
+  };
+
+  const resolveEmbeddedPayload = async () => {
+    if (typeof loadEmbeddedPayload === 'function') {
+      const provided = await loadEmbeddedPayload();
+      return provided && Array.isArray(provided.anime) ? expandCatalogStats(provided) : null;
+    }
+
+    const readGlobal = () => {
+      const embedded = globalThis.ANIME_DATA;
+      if (!embedded || typeof embedded !== 'object') return null;
+      const validation = validateAnimeData(embedded.anime);
+      if (!validation.isValid) {
+        const logger = getLogger();
+        logger?.warn?.('[loadEmbeddedData] Embedded data invalid', { errors: validation.errors });
+        return null;
+      }
+      return expandCatalogStats(embedded);
+    };
+
+    const existing = readGlobal();
+    if (existing) return existing;
+
+    try {
+      await loadEmbeddedDataScript();
+    } catch (error) {
+      const logger = getLogger();
+      if (logger?.error) {
+        logger.error('[loadEmbeddedData] Failed to load embedded data script', { error });
+      } else {
+        console.error('[loadEmbeddedData] Failed to load embedded data script:', error);
+      }
+      return null;
+    }
+
+    const loaded = readGlobal();
+    if (!loaded) {
+      const logger = getLogger();
+      if (logger?.error) {
+        logger.error('[loadEmbeddedData] ANIME_DATA unavailable or invalid after script load');
+      } else {
+        console.error('[loadEmbeddedData] ANIME_DATA unavailable or invalid after script load');
+      }
+    }
+    return loaded;
+  };
   const emitDataLoadEnd = ({ source, loadStart, status }) => {
     emitAppEvent('rekonime:data-load-end', {
       source,
@@ -271,14 +398,15 @@ const createCatalogRuntime = ({
       const source = 'embedded';
       const loadStart = getPerformanceNow();
       emitAppEvent('rekonime:data-load-start', { source });
-      const loaded = await loadEmbeddedData();
-      if (!loaded) {
+      const embeddedPayload = await resolveEmbeddedPayload();
+      if (!embeddedPayload) {
         emitDataLoadEnd({ source, loadStart, status: 'failed' });
         return false;
       }
 
       emitCatalogEvent('embedded-fallback-used', { phase: 'initial' });
-      await applyCatalogPayload({ anime: getCurrentAnimeData() }, { isFull: true, preserveFilters: false });
+      await applyCatalogPayload(embeddedPayload, { isFull: true, preserveFilters: false });
+      session.markFullLoaded(true);
       emitDataLoadEnd({ source, loadStart, status: 'ok' });
       return true;
     }
@@ -292,7 +420,7 @@ const createCatalogRuntime = ({
     if (!session.hasInteractionCaptured()) {
       session.captureInteraction();
     }
-    teardownFullCatalogInteractionTriggers();
+    teardownInteractionTriggers();
 
     const scheduleHandle = session.takeScheduledHandle();
     if (scheduleHandle) {
@@ -315,11 +443,11 @@ const createCatalogRuntime = ({
     const promise = (async () => {
       try {
         if (getLocationProtocol() === 'file:') {
-          const loaded = await loadEmbeddedData();
-          if (!loaded) return false;
+          const embeddedPayload = await resolveEmbeddedPayload();
+          if (!embeddedPayload) return false;
 
           emitCatalogEvent('embedded-fallback-used', { phase: 'full', reason: 'file-protocol' });
-          await applyCatalogPayload({ anime: getCurrentAnimeData() }, { isFull: true, preserveFilters: true });
+          await applyCatalogPayload(embeddedPayload, { isFull: true, preserveFilters: true });
           return true;
         }
 
@@ -335,11 +463,11 @@ const createCatalogRuntime = ({
             return true;
           }
 
-          const loaded = await loadEmbeddedData();
-          if (!loaded || controller.signal.aborted) return session.isFullLoaded();
+          const embeddedPayload = await resolveEmbeddedPayload();
+          if (!embeddedPayload || controller.signal.aborted) return session.isFullLoaded();
 
           emitCatalogEvent('embedded-fallback-used', { phase: 'full', reason: 'network-and-cache-unavailable' });
-          await applyCatalogPayload({ anime: getCurrentAnimeData() }, { isFull: true, preserveFilters: true });
+          await applyCatalogPayload(embeddedPayload, { isFull: true, preserveFilters: true });
           return true;
         }
 
@@ -446,17 +574,13 @@ const createCatalogRuntime = ({
   };
 
   return {
-    session,
     loadInitialData,
     loadFullCatalog,
     loadAnimeDetailChunk,
-    // Catalog load state lives here; callers ask instead of mirroring it.
+    setupInteractionTriggers,
+    teardownInteractionTriggers,
     isFullLoaded: () => session.isFullLoaded(),
-    markFullLoaded: (value) => session.markFullLoaded(value),
-    hasInteractionCaptured: () => session.hasInteractionCaptured(),
-    captureInteraction: () => session.captureInteraction(),
-    getScheduledFullLoadHandle: () => session.getScheduledHandle(),
-    setScheduledFullLoadHandle: (handle) => session.setScheduledHandle(handle)
+    hasInteractionCaptured: () => session.hasInteractionCaptured()
   };
 };
 
@@ -467,13 +591,11 @@ const createAppCatalogRuntime = (app) => createCatalogRuntime({
   getLogger: () => app.getLogger(),
   getPerformanceNow: () => app.getPerformanceNow(),
   getCurrentAnimeData: () => app.animeData,
-  session: createCatalogSession(),
-  teardownFullCatalogInteractionTriggers: () => app.teardownFullCatalogInteractionTriggers(),
+  queueIdleTask: (callback, options) => app.getRuntimeCapabilities().queueIdleTask(callback, options),
   cancelIdleTask: (handle) => app.getRuntimeCapabilities().cancelIdleTask(handle),
   addPreloadHints: () => app.addPreloadHints(),
   emitAppEvent: (name, detail) => app.emitAppEvent(name, detail),
   emitCatalogEvent: (type, detail) => app.emitCatalogEvent(type, detail),
-  loadEmbeddedData: () => app.loadEmbeddedData(),
   applyCatalogPayload: (payload, options) => app.applyCatalogPayload(payload, options),
   // One catalog-change signal: the App applies a single invalidation policy for both
   // full replacement (applyCatalogPayload) and detail enrichment.

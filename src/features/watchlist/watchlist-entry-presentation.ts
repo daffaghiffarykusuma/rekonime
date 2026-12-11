@@ -1,17 +1,10 @@
 // @ts-nocheck
+import { escapeHtml, escapeAttr } from '../../shared/security/html-escape.ts';
 import {
   buildWatchlistControlModel,
   shouldShowWatchProgress
 } from './watchlist-state.js';
-
-const escapeHtml = (value) => String(value ?? '')
-  .replaceAll('&', '&amp;')
-  .replaceAll('<', '&lt;')
-  .replaceAll('>', '&gt;')
-  .replaceAll('"', '&quot;')
-  .replaceAll("'", '&#39;');
-
-const escapeAttr = (value) => escapeHtml(value);
+import { resolveEpisodeTotal } from './watchlist-lifecycle-runtime.ts';
 
 const buildWatchlistEntryPresentationModel = (entry, {
   anime = null,
@@ -73,11 +66,31 @@ const renderWatchlistControlsHtml = (entry, {
     `;
 };
 
-const getEpisodeCountFromItem = (item) => {
-  const raw = item?.stats?.episodeCount ?? item?.episodeCount;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed <= 0) return null;
-  return Math.floor(parsed);
+const getEpisodeCountFromItem = (item) => resolveEpisodeTotal(item, null);
+
+const getWatchingNextStepLabel = (entry, episodeCount = null) => {
+  if (entry?.status !== 'watching') return '';
+  const nextEpisode = Math.max(1, (Number(entry.progress) || 0) + 1);
+  if (episodeCount && nextEpisode > episodeCount) return 'Ready to mark finished';
+  return nextEpisode === 1 ? 'Start with episode 1' : `Continue from episode ${nextEpisode}`;
+};
+
+const buildContinueWatchingModel = (entries: any[] = [], animeData: any[] = []) => {
+  const catalog = new Map(animeData.map((anime) => [anime.id, anime]));
+  return entries.filter((entry) => entry.status === 'watching')
+    .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3).map((entry) => {
+      const catalogAnime = catalog.get(entry.id);
+      const anime = catalogAnime || entry.snapshot || {};
+      // Same total rule the Watchlist Lifecycle Runtime uses when the button is pressed.
+      const episodeCount = resolveEpisodeTotal(catalogAnime, entry.snapshot);
+      return {
+        id: entry.id,
+        title: anime.title || 'Saved title',
+        progress: entry.progress,
+        episodeCount,
+        complete: Boolean(episodeCount && entry.progress >= episodeCount)
+      };
+    });
 };
 
 const getEpisodeCountFromCard = (card) => {
@@ -241,6 +254,8 @@ const updateWatchlistControlsElement = (root, entry, {
 
 export {
   buildWatchlistEntryPresentationModel,
+  buildContinueWatchingModel,
+  getWatchingNextStepLabel,
   renderWatchlistControlsHtml,
   createWatchlistControlsElement,
   updateWatchlistControlsElement,

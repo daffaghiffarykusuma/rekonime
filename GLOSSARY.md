@@ -20,6 +20,10 @@ _Avoid_: list sync, backup restore, XML upload
 The user's editable, cross-title recommendation preferences and exclusions, derived from explicit feedback and supported by Watchlist Lifecycle evidence. Title-specific status, progress, and affinity remain on the Watchlist Entry.
 _Avoid_: recommendation settings, preference cache, personalization blob
 
+**Viewing Preferences**:
+The user's persisted playback and accessibility choices (trailer autoplay, data saver, reduced motion, high contrast, large text) together with the browser's personal-data backup status. Viewing Preferences govern playback and display behavior without altering the Taste Profile or Watchlist Lifecycle.
+_Avoid_: settings blob, UI toggles, accessibility helper
+
 **Personal Data Restore**:
 The user-initiated replacement of saved Taste Profile data and, for a complete compatible export, Watchlist Lifecycle data. A complete restore changes both together or changes neither; a legacy profile-only restore leaves the Watchlist Lifecycle unchanged. Invalid Watchlist Entries and unsupported export versions change nothing.
 _Avoid_: JSON merge, import helper, settings upload

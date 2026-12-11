@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDom } from '../helpers/dom.js';
-import { createImageProxyRuntime } from '../../src/shared/runtime/image-proxy-runtime.js';
+import { createImageProxyRuntime, sanitizeCoverImageUrl } from '../../src/shared/runtime/image-proxy-runtime.ts';
 
 test('image proxy runtime schedules probe and persists healthy status', async () => {
   setupDom();
@@ -122,4 +122,55 @@ test('fallback removes responsive sources so the browser can load the replacemen
   assert.equal(img.src, 'https://example.com/original.jpg');
   assert.equal(img.hasAttribute('srcset'), false);
   assert.equal(img.hasAttribute('sizes'), false);
+});
+
+test('image proxy runtime honors TTL expiry and passes through already proxied urls', () => {
+  setupDom();
+  const storageKey = 'rekonime.imageProxyRuntime.ttl';
+  localStorage.setItem(storageKey, JSON.stringify({ ok: true, checkedAt: Date.now() - 5000 }));
+  const expiredRuntime = createImageProxyRuntime({ storageKey, ttlMs: 1000, waitForLoad: false });
+  assert.equal(expiredRuntime.getStatus(), null);
+
+  const source = 'https://images.weserv.nl/?url=cdn.myanimelist.net/images/anime/1/1l.jpg&w=240&h=360&fit=cover&output=webp';
+  const freshRuntime = createImageProxyRuntime({ storageKey, ttlMs: 60_000, waitForLoad: false });
+  freshRuntime.storeStatus(true);
+  const decision = freshRuntime.resolveImage({ coverUrl: source, sizeKey: 'card' });
+  assert.equal(decision.src, source);
+  assert.equal(decision.fallback, '');
+});
+
+test('image proxy runtime enforces canonical cover host allowlist and builds/applies img attributes', () => {
+  setupDom('<img id="cover" srcset="stale.jpg 2x" sizes="100vw" data-fallback-applied="true">');
+  assert.equal(sanitizeCoverImageUrl('https://cdn.myanimelist.net/images/anime/1/1l.jpg'), 'https://cdn.myanimelist.net/images/anime/1/1l.jpg');
+  assert.equal(sanitizeCoverImageUrl('https://evil.example/cover.jpg'), '');
+  assert.equal(sanitizeCoverImageUrl('javascript:alert(1)'), '');
+
+  const runtime = createImageProxyRuntime({ waitForLoad: false });
+  runtime.storeStatus(true);
+  const attrs = runtime.buildImageAttributes({
+    coverUrl: 'https://cdn.myanimelist.net/show.jpg',
+    sizeKey: 'recommendation',
+    index: 0,
+    eagerCount: 1,
+    priorityCount: 1,
+    includeLoading: true
+  });
+  assert.match(attrs, /src="https:\/\/images\.weserv\.nl\//);
+  assert.match(attrs, /width="320" height="190"/);
+  assert.match(attrs, /loading="eager" decoding="async" fetchpriority="high"/);
+  assert.match(attrs, /data-fallback-src="https:\/\/cdn\.myanimelist\.net\/show\.jpg"/);
+
+  const img = document.getElementById('cover');
+  runtime.applyImageToElement(img, {
+    coverUrl: 'https://evil.example/cover.jpg',
+    sizeKey: 'card',
+    alt: 'Untrusted cover'
+  });
+  assert.match(img.src, /^data:image\/svg\+xml,/);
+  assert.equal(img.alt, 'Untrusted cover');
+  assert.equal(img.getAttribute('width'), '240');
+  assert.equal(img.getAttribute('height'), '360');
+  assert.equal(img.hasAttribute('srcset'), false);
+  assert.equal(img.hasAttribute('sizes'), false);
+  assert.equal(img.dataset.fallbackApplied, undefined);
 });

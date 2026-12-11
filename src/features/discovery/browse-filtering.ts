@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { CatalogPayload } from '../catalog/catalog-payload.ts';
+import { queueIdleTask as defaultQueueIdleTask, cancelIdleTask as defaultCancelIdleTask } from '../../shared/runtime/runtime-capabilities.ts';
 
 const FILTER_PARAM_MAP = {
   seasonYear: 'season',
@@ -9,6 +10,93 @@ const FILTER_PARAM_MAP = {
   genres: 'genre',
   themes: 'theme',
   demographic: 'demographic'
+};
+
+const SEARCH_PARAM = 'search';
+const MAX_SEARCH_QUERY_LENGTH = 120;
+
+const SORT_OPTIONS = Object.freeze([
+  Object.freeze({ value: 'taste', label: 'Best fit for your taste' }),
+  Object.freeze({ value: 'retention', label: 'Highest Episode Rating Strength (/100)' }),
+  Object.freeze({ value: 'satisfaction', label: 'Highest Community Score (MAL, /10)' })
+]);
+
+const getSortOptions = () => SORT_OPTIONS.map((option) => ({ ...option }));
+
+const getSearchQueryFromUrl = (sourceUrl, { fallbackHref = '' } = {}) => {
+  try {
+    const href = sourceUrl || fallbackHref || (typeof window !== 'undefined' ? window.location.href : '');
+    if (!href) return '';
+    const url = new URL(href);
+    return String(url.searchParams.get(SEARCH_PARAM) || '').slice(0, MAX_SEARCH_QUERY_LENGTH).trim();
+  } catch {
+    return '';
+  }
+};
+
+const stripBrowseParamsFromUrl = (url) => {
+  if (!url?.searchParams) return url;
+  Object.values(FILTER_PARAM_MAP).forEach((param) => url.searchParams.delete(param));
+  url.searchParams.delete(SEARCH_PARAM);
+  return url;
+};
+
+// Ranked views list titles without the ranked score after every scored title,
+// including scored titles whose value is genuinely 0.
+const getRankValueGetter = (metricKey) => (
+  metricKey === 'satisfaction'
+    ? (anime) => (Number.isFinite(anime?.communityScore) ? anime.communityScore : null)
+    : (anime) => (Number.isFinite(anime?.stats?.retentionScore) ? anime.stats.retentionScore : null)
+);
+
+const compareRankValues = (aValue, bValue) => {
+  if (aValue === null || bValue === null) return (aValue === null ? 1 : 0) - (bValue === null ? 1 : 0);
+  return bValue - aValue;
+};
+
+const sortAnimeByMetric = (animeList = [], metricKey = 'taste', { scoreForTaste } = {}) => {
+  if (!Array.isArray(animeList) || animeList.length === 0) return [];
+  if (metricKey === 'taste' && typeof scoreForTaste === 'function') {
+    // A stable sort keeps catalog order among equal taste and retention scores.
+    const retention = (anime) => (Number.isFinite(anime?.stats?.retentionScore) ? anime.stats.retentionScore : null);
+    return scoreForTaste(animeList)
+      .sort((a, b) => b.tasteScore - a.tasteScore || compareRankValues(retention(a.anime), retention(b.anime)))
+      .map((entry) => entry.anime);
+  }
+  const getValue = getRankValueGetter(metricKey);
+  return [...animeList].sort((a, b) => compareRankValues(getValue(a), getValue(b)));
+};
+
+const selectTopAnimeByMetric = (animeList = [], metricKey = 'taste', limit = 1, { scoreForTaste } = {}) => {
+  if (!Array.isArray(animeList) || animeList.length === 0) return [];
+  const maxItems = Math.max(1, limit || 1);
+  if (metricKey === 'taste') {
+    return sortAnimeByMetric(animeList, metricKey, { scoreForTaste }).slice(0, maxItems);
+  }
+  const getValue = getRankValueGetter(metricKey);
+  const byValue = (a, b) => compareRankValues(a.value, b.value);
+  const top = [];
+
+  for (let i = 0; i < animeList.length; i += 1) {
+    const anime = animeList[i];
+    const value = getValue(anime);
+
+    if (top.length < maxItems) {
+      top.push({ anime, value });
+      if (top.length === maxItems) {
+        top.sort(byValue);
+      }
+      continue;
+    }
+
+    if (compareRankValues(value, top[top.length - 1].value) >= 0) continue;
+    top[top.length - 1] = { anime, value };
+    top.sort(byValue);
+  }
+
+  // Fewer titles than the limit never reached the sort above.
+  if (top.length < maxItems) top.sort(byValue);
+  return top.map((entry) => entry.anime);
 };
 
 const FILTER_TYPE_LABELS = {
@@ -383,15 +471,382 @@ const buildActiveFilterItems = ({
   return active;
 };
 
+const toggleSeasonYearValue = (activeFilters, seasonYear) => {
+  const valueStr = String(seasonYear || '').trim();
+  const currentValues = Array.isArray(activeFilters?.seasonYear) ? activeFilters.seasonYear : [];
+  const nextValues = valueStr && !currentValues.includes(valueStr) ? [valueStr] : [];
+  return {
+    activeFilters: { ...cloneFilterMap(activeFilters), seasonYear: nextValues },
+    isActive: nextValues.length > 0,
+    value: valueStr
+  };
+};
+
+const createBrowseViewFiltering = ({
+  getAnimeData = null,
+  scoreForTaste = null,
+  searchMaxResults = 8,
+  getLocationHref = () => (typeof window !== 'undefined' ? window.location.href : ''),
+  history = null,
+  normalizeHomePath = () => {},
+  buildCanonicalUrl = (url) => url,
+  setCanonicalUrl = () => {},
+  isCatalogPage = () => true,
+  queueIdleTask = defaultQueueIdleTask,
+  cancelIdleTask = defaultCancelIdleTask
+} = {}) => {
+  let ownAnimeData = [];
+  let filterOptions = getDefaultFilterOptions();
+  let activeFilters = getDefaultActiveFilters();
+  let filteredData = [];
+  let currentSort = 'taste';
+  let searchQuery = '';
+  let lastAppliedSearchQuery = '';
+  let sortedCache = null;
+  let sortedKey = '';
+  let sortedSource = null;
+  let sortedIsPartial = false;
+  let sortHandle = null;
+  const headerSearchState = {
+    query: '',
+    results: [],
+    activeIndex: -1
+  };
+
+  const resolveAnimeData = () => (typeof getAnimeData === 'function' ? (getAnimeData() || []) : ownAnimeData);
+  const resolveHistory = () => history || (typeof window !== 'undefined' ? window.history : null);
+  const resolveScoreForTaste = () => (typeof scoreForTaste === 'function' ? scoreForTaste : undefined);
+
+  const invalidateSortCache = () => {
+    sortedCache = null;
+    sortedKey = '';
+    sortedSource = null;
+    sortedIsPartial = false;
+    if (sortHandle) {
+      cancelIdleTask(sortHandle);
+      sortHandle = null;
+    }
+  };
+
+  const setCatalog = (animeData = [], { resetFilters = false } = {}) => {
+    ownAnimeData = Array.isArray(animeData) ? animeData : [];
+    filterOptions = extractFilterOptions(ownAnimeData);
+    if (resetFilters) {
+      activeFilters = getDefaultActiveFilters();
+    }
+    invalidateSortCache();
+    return filterOptions;
+  };
+
+  const extractOptionsFromCurrent = () => {
+    filterOptions = extractFilterOptions(resolveAnimeData());
+    return filterOptions;
+  };
+
+  const setActiveFilters = (nextFilters) => {
+    activeFilters = cloneFilterMap(nextFilters);
+    invalidateSortCache();
+    return activeFilters;
+  };
+
+  const setFilteredData = (nextData) => {
+    filteredData = Array.isArray(nextData) ? nextData : [];
+    invalidateSortCache();
+    return filteredData;
+  };
+
+  const setSort = (metricKey) => {
+    const next = String(metricKey || 'taste').trim() || 'taste';
+    currentSort = next;
+    invalidateSortCache();
+    return currentSort;
+  };
+
+  const toggleFacet = (type, value) => {
+    const transition = toggleFilterValue(activeFilters, type, value);
+    activeFilters = transition.activeFilters;
+    invalidateSortCache();
+    return transition;
+  };
+
+  const toggleSeasonYear = (seasonYear) => {
+    const transition = toggleSeasonYearValue(activeFilters, seasonYear);
+    activeFilters = transition.activeFilters;
+    invalidateSortCache();
+    return transition;
+  };
+
+  const clearFilters = () => {
+    activeFilters = getDefaultActiveFilters();
+    invalidateSortCache();
+    return activeFilters;
+  };
+
+  const getEffectiveSearchQuery = () => {
+    const urlQuery = getSearchQueryFromUrl(undefined, { fallbackHref: getLocationHref() });
+    return urlQuery || searchQuery;
+  };
+
+  const buildUrl = (sourceUrl, { includeSearch = false, searchOverride } = {}) => {
+    try {
+      const href = sourceUrl || getLocationHref();
+      if (!href) return '';
+      const url = new URL(href);
+      normalizeHomePath(url);
+      setFiltersOnUrl(url, activeFilters, { filterOptions });
+      if (includeSearch) {
+        const nextQuery = String(searchOverride !== undefined ? searchOverride : searchQuery).slice(0, MAX_SEARCH_QUERY_LENGTH).trim();
+        if (nextQuery) {
+          url.searchParams.set(SEARCH_PARAM, nextQuery);
+        } else {
+          url.searchParams.delete(SEARCH_PARAM);
+        }
+      }
+      return url.toString();
+    } catch {
+      return '';
+    }
+  };
+
+  const commitUrl = (nextUrl, { replace = false } = {}) => {
+    if (!nextUrl || !isCatalogPage()) return '';
+    const currentHref = getLocationHref();
+    if (nextUrl === currentHref) return nextUrl;
+    const historyApi = resolveHistory();
+    const method = replace ? 'replaceState' : 'pushState';
+    historyApi?.[method]?.(historyApi?.state || {}, '', nextUrl);
+    setCanonicalUrl(buildCanonicalUrl(nextUrl));
+    return nextUrl;
+  };
+
+  const syncFiltersToUrl = ({ replace = false } = {}) => {
+    if (!isCatalogPage()) return '';
+    return commitUrl(buildUrl(undefined, { includeSearch: false }), { replace });
+  };
+
+  const syncSearchToUrl = (query, { replace = false } = {}) => {
+    const trimmed = String(query || '').slice(0, MAX_SEARCH_QUERY_LENGTH).trim();
+    searchQuery = trimmed.length >= 2 ? trimmed : '';
+    if (!isCatalogPage()) return '';
+    try {
+      const href = getLocationHref();
+      if (!href) return '';
+      const url = new URL(href);
+      normalizeHomePath(url);
+      if (trimmed) {
+        url.searchParams.set(SEARCH_PARAM, trimmed);
+      } else {
+        url.searchParams.delete(SEARCH_PARAM);
+      }
+      return commitUrl(url.toString(), { replace });
+    } catch {
+      return '';
+    }
+  };
+
+  const syncFromUrl = (sourceUrl) => {
+    const href = sourceUrl || getLocationHref();
+    const nextFilters = getFiltersFromUrl(href, {
+      filterOptions,
+      fallbackHref: href
+    });
+    const filtersChanged = !areFiltersEqual(activeFilters, nextFilters, Object.keys(activeFilters));
+    activeFilters = nextFilters;
+    const nextSearch = getSearchQueryFromUrl(href, { fallbackHref: href });
+    const searchChanged = nextSearch !== searchQuery;
+    searchQuery = nextSearch;
+    if (filtersChanged || searchChanged) {
+      invalidateSortCache();
+    }
+    return {
+      changed: filtersChanged || searchChanged,
+      filtersChanged,
+      searchChanged,
+      activeFilters,
+      searchQuery
+    };
+  };
+
+  const apply = ({ searchOverride } = {}) => {
+    const effectiveQuery = searchOverride !== undefined
+      ? String(searchOverride || '').slice(0, MAX_SEARCH_QUERY_LENGTH).trim()
+      : getEffectiveSearchQuery();
+    searchQuery = effectiveQuery;
+    const result = applyFilters({
+      animeData: resolveAnimeData(),
+      activeFilters,
+      searchQuery: effectiveQuery
+    });
+    lastAppliedSearchQuery = result.lastAppliedSearchQuery;
+    filteredData = result.filteredData;
+    invalidateSortCache();
+    return {
+      filteredData,
+      lastAppliedSearchQuery,
+      activeFilters
+    };
+  };
+
+  const scheduleFullSort = () => {
+    if (sortHandle) return;
+    const capturedSort = currentSort;
+    const capturedSource = filteredData;
+    sortHandle = queueIdleTask(() => {
+      sortHandle = null;
+      if (sortedKey !== capturedSort || sortedSource !== capturedSource) return;
+      sortedCache = sortAnimeByMetric(capturedSource, capturedSort, { scoreForTaste: resolveScoreForTaste() });
+      sortedIsPartial = false;
+    }, { timeout: 2000 });
+  };
+
+  const ensureFullSort = () => {
+    if (!sortedIsPartial) {
+      return sortedCache || [];
+    }
+    if (sortHandle) {
+      cancelIdleTask(sortHandle);
+      sortHandle = null;
+    }
+    const capturedSort = currentSort;
+    const capturedSource = filteredData;
+    sortedCache = sortAnimeByMetric(capturedSource, capturedSort, { scoreForTaste: resolveScoreForTaste() });
+    sortedKey = capturedSort;
+    sortedSource = capturedSource;
+    sortedIsPartial = false;
+    return sortedCache;
+  };
+
+  const getSortedData = ({ requiredCount } = {}) => {
+    const source = filteredData;
+    const sortKey = currentSort;
+
+    if (sortedCache && sortedKey === sortKey && sortedSource === source) {
+      if (sortedIsPartial && Number.isFinite(requiredCount) && sortedCache.length < requiredCount) {
+        return ensureFullSort();
+      }
+      return sortedCache;
+    }
+
+    const wantsPartial = Number.isFinite(requiredCount) && requiredCount > 0;
+    if (wantsPartial) {
+      const top = selectTopAnimeByMetric(source, sortKey, requiredCount, { scoreForTaste: resolveScoreForTaste() });
+      sortedCache = top;
+      sortedKey = sortKey;
+      sortedSource = source;
+      sortedIsPartial = true;
+      scheduleFullSort();
+      return top;
+    }
+
+    const sorted = sortAnimeByMetric(source, sortKey, { scoreForTaste: resolveScoreForTaste() });
+    sortedCache = sorted;
+    sortedKey = sortKey;
+    sortedSource = source;
+    sortedIsPartial = false;
+    return sorted;
+  };
+
+  const updateHeaderSearch = (query, { preserveActive = false } = {}) => {
+    const trimmed = String(query || '').trim();
+    const previousQuery = headerSearchState.query;
+    headerSearchState.query = trimmed;
+
+    if (trimmed.length < 2) {
+      headerSearchState.results = [];
+      headerSearchState.activeIndex = -1;
+      return { query: trimmed, matches: [], activeIndex: -1, tooShort: true };
+    }
+
+    const matches = findSearchMatches({
+      animeData: resolveAnimeData(),
+      query: trimmed,
+      limit: searchMaxResults
+    });
+    headerSearchState.results = matches;
+
+    if (!preserveActive || trimmed !== previousQuery) {
+      headerSearchState.activeIndex = -1;
+    } else if (headerSearchState.activeIndex >= matches.length) {
+      headerSearchState.activeIndex = -1;
+    }
+
+    return {
+      query: trimmed,
+      matches,
+      activeIndex: headerSearchState.activeIndex,
+      tooShort: false
+    };
+  };
+
+  const resetHeaderSearch = () => {
+    headerSearchState.query = '';
+    headerSearchState.results = [];
+    headerSearchState.activeIndex = -1;
+  };
+
+  return {
+    getCatalog: resolveAnimeData,
+    setCatalog,
+    extractOptionsFromCurrent,
+    getFilterOptions: () => filterOptions,
+    setFilterOptions: (next) => { filterOptions = next || getDefaultFilterOptions(); return filterOptions; },
+    getActiveFilters: () => activeFilters,
+    setActiveFilters,
+    getFilteredData: () => filteredData,
+    setFilteredData,
+    getSort: () => currentSort,
+    setSort,
+    getSortOptions,
+    getSearchQuery: getEffectiveSearchQuery,
+    getLastAppliedSearchQuery: () => lastAppliedSearchQuery,
+    setLastAppliedSearchQuery: (value) => { lastAppliedSearchQuery = String(value || ''); },
+    getHeaderSearchState: () => headerSearchState,
+    updateHeaderSearch,
+    resetHeaderSearch,
+    toggleFacet,
+    toggleSeasonYear,
+    clearFilters,
+    apply,
+    getSortedData,
+    ensureFullSort,
+    invalidateSortCache,
+    buildUrl,
+    syncFiltersToUrl,
+    syncSearchToUrl,
+    syncFromUrl,
+    getActiveFilterGroups: (labels = FILTER_TYPE_LABELS) => getActiveFilterGroups(activeFilters, labels),
+    getActiveFilterCount: () => getActiveFilterCount(activeFilters),
+    getActiveFilterItems: (labels = FILTER_TYPE_LABELS) => buildActiveFilterItems({
+      activeFilters,
+      searchQuery: getEffectiveSearchQuery(),
+      filterTypeLabels: labels
+    }),
+    buildMeta: ({ siteName, defaultTitle, defaultDescription, buildMetaDescription, filterTypeLabels = FILTER_TYPE_LABELS } = {}) => buildFilterMeta({
+      activeFilters,
+      searchQuery: getEffectiveSearchQuery(),
+      filterTypeLabels,
+      siteName,
+      defaultTitle,
+      defaultDescription,
+      buildMetaDescription
+    })
+  };
+};
+
 const BrowseFiltering = {
   filterParamMap: FILTER_PARAM_MAP,
+  searchParam: SEARCH_PARAM,
   filterTypeLabels: FILTER_TYPE_LABELS,
   filterTypes: FILTER_TYPES,
+  sortOptions: SORT_OPTIONS,
+  getSortOptions,
   getDefaultActiveFilters,
   getDefaultFilterOptions,
   cloneFilterMap,
   parseFilterParamValues,
   normalizeFilterValues,
+  getSearchQueryFromUrl,
+  stripBrowseParamsFromUrl,
   getFiltersFromUrl,
   hasFilterParamsInUrl,
   areFiltersEqual,
@@ -410,8 +865,14 @@ const BrowseFiltering = {
   findSearchMatches,
   applyFilters,
   toggleFilterValue,
+  toggleSeasonYearValue,
   getActiveFilterCount,
-  buildActiveFilterItems
+  buildActiveFilterItems,
+  getRankValueGetter,
+  compareRankValues,
+  sortAnimeByMetric,
+  selectTopAnimeByMetric,
+  createSession: createBrowseViewFiltering
 };
 
-export { BrowseFiltering };
+export { BrowseFiltering, createBrowseViewFiltering };

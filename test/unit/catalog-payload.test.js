@@ -62,12 +62,6 @@ test('CatalogPayload prepares application state for a full payload', () => {
   assert.equal(state.catalogStatus, 'full');
   assert.equal(state.catalogReady, true);
   assert.equal(state.scoreProfile.p50, 4.2);
-  assert.deepEqual(state.gridState, {
-    sortedCache: null,
-    sortedKey: '',
-    sortedSource: null,
-    sortedIsPartial: false
-  });
   assert.deepEqual(state.activeFilters.genres, ['Action']);
   assert.notEqual(state.activeFilters.genres, defaultActiveFilters.genres);
 });
@@ -98,4 +92,20 @@ test('CatalogPayload suppresses filter rendering when low-motion deferral is act
   assert.equal(intent.deferFilterUi, true);
   assert.equal(intent.filterPanel, 'none');
   assert.equal(intent.renderQuickFilters, false);
+});
+
+test('CatalogPayload hydrates missing stats with catalog strength quantiles', async () => {
+  const { Stats } = await import('../../src/features/discovery/stats.ts');
+  const series = (score) => Array.from({ length: 12 }, (_, i) => ({ episode: i + 1, score }));
+  const animeData = [3.6, 3.9, 4.1, 4.3, 4.5, 4.8].map((score, i) => ({ id: `t${i}`, episodes: series(score) }));
+  const hydrated = await CatalogPayload.hydrateStats(
+    animeData,
+    { p35: 4.15, p50: 4.29, p65: 4.4 },
+    { loadStatsModule: async () => Stats }
+  );
+  assert.equal(Stats.isValidStrengthQuantiles(hydrated.scoreProfile.strengthQuantiles), true);
+  assert.equal(hydrated.scoreProfile.p35, 4.15, 'the payload baseline is kept');
+  const strengths = hydrated.animeData.map((anime) => anime.stats.retentionScore);
+  assert.deepEqual([...strengths].sort((a, b) => a - b), strengths, 'higher-rated series rank higher');
+  assert.ok(strengths[0] < 20 && strengths.at(-1) > 80, `percentiles span the catalog: ${strengths}`);
 });

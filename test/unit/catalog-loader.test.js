@@ -31,10 +31,9 @@ const createRuntimeHarness = (overrides = {}) => {
     emitCatalogEvent: (type, detail = {}) => events.push({ name: 'catalog', type, ...detail }),
     getPerformanceNow: () => 0,
     fetchFn: async () => jsonResponse(null),
-    loadEmbeddedData: async () => false,
+    loadEmbeddedPayload: async () => null,
     applyCatalogPayload: async (payload, options) => {
       applied.push({ payload, options });
-      session.markFullLoaded(Boolean(options.isFull));
     },
     catalogCache: {
       getFullCatalog: async () => null,
@@ -78,16 +77,16 @@ test('Catalog runtime loadInitialData applies the full index directly', async ()
 
 test('Catalog runtime loadFullCatalog uses embedded fallback after network and cache miss', async () => {
   setupDom(undefined, { url: 'https://example.com/' });
-  const { state, runtime, events, applied } = createRuntimeHarness({
-    loadEmbeddedData: async () => {
-      state.animeData = [{ id: 'embedded-entry', title: 'Embedded Entry' }];
-      return true;
-    }
+  const { runtime, events, applied } = createRuntimeHarness({
+    loadEmbeddedPayload: async () => ({
+      anime: [{ id: 'embedded-entry', title: 'Embedded Entry' }]
+    })
   });
 
   const loaded = await runtime.loadFullCatalog();
 
   assert.equal(loaded, true);
+  assert.equal(runtime.isFullLoaded(), true);
   assert.equal(applied.length, 1);
   assert.equal(applied[0].payload.anime[0].id, 'embedded-entry');
   assert.equal(applied[0].options.isFull, true);
@@ -131,9 +130,9 @@ test('Catalog runtime uses cached full catalog before embedded fallback', async 
         throw new Error('cached fallback should not write network cache');
       }
     },
-    loadEmbeddedData: async () => {
+    loadEmbeddedPayload: async () => {
       embeddedCalled = true;
-      return false;
+      return null;
     }
   });
 
@@ -240,8 +239,7 @@ test('App Catalog Runtime signals one enrichment change and owns load state', as
     await runtime.loadAnimeDetailChunk('one');
     assert.deepEqual(changes, [{ reason: 'enriched', ids: ['one'] }]);
     assert.equal(runtime.isFullLoaded(), false);
-    runtime.markFullLoaded(true);
-    assert.equal(runtime.isFullLoaded(), true);
+    assert.equal('markFullLoaded' in runtime, false);
     assert.equal('isFullDataLoaded' in app, false);
   } finally {
     globalThis.fetch = originalFetch;
@@ -261,4 +259,25 @@ test('Catalog runtime restores compacted stats defaults before applying the full
   assert.equal(await runtime.loadInitialData(), true);
   assert.deepEqual(applied[0].payload.anime[0].stats, { average: 4, scoringVersion: 2, ratingEvidence: { coverage: 1 } });
   assert.equal('statsDefaults' in applied[0].payload, false);
+});
+
+test('Catalog runtime owns interaction triggers and captures first interaction once', async () => {
+  setupDom(undefined, { url: 'https://example.com/' });
+  let queued = null;
+  const { runtime, applied } = createRuntimeHarness({
+    fetchFn: async (path) => jsonResponse(path === 'data/anime.full.index.json' ? fullIndexPayload : null),
+    queueIdleTask: (callback) => {
+      queued = callback;
+      return 'idle-handle';
+    }
+  });
+
+  runtime.setupInteractionTriggers();
+  assert.equal(runtime.hasInteractionCaptured(), false);
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a' }));
+  assert.equal(runtime.hasInteractionCaptured(), true);
+  assert.equal(typeof queued, 'function');
+  await queued();
+  assert.equal(runtime.isFullLoaded(), true);
+  assert.equal(applied.length, 1);
 });

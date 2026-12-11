@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { getDeclaredEpisodeCount } from '../catalog/catalog-payload.ts';
+import { CatalogPayload, getDeclaredEpisodeCount } from '../catalog/catalog-payload.ts';
+import { BrowseFiltering } from './browse-filtering.ts';
 import { prepareDiscoveryCandidates } from './recommendation-eligibility.ts';
 import { getExperienceCues } from './experience-cues.ts';
 import {
@@ -191,27 +192,7 @@ const Recommendations = {
   },
 
   getEpisodeCount(anime) {
-    const directCount = [
-      anime?.episodeCount,
-      anime?.episodesCount,
-      anime?.episodes_count,
-      anime?.metadata?.episodeCount,
-      anime?.metadata?.episodesCount,
-      anime?.metadata?.episodes_count
-    ].reduce((max, candidate) => {
-      const parsed = Number(candidate);
-      return Number.isFinite(parsed) && parsed > 0 ? Math.max(max, Math.floor(parsed)) : max;
-    }, 0);
-    const listCount = Array.isArray(anime?.episodes)
-      ? anime.episodes.reduce((max, episode, index) => {
-        const parsed = Number(episode?.episode);
-        const fallback = index + 1;
-        const count = Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-        return Math.max(max, Math.floor(count));
-      }, 0)
-      : 0;
-    const statsCount = Number.isFinite(anime?.stats?.episodeCount) ? anime.stats.episodeCount : 0;
-    return Math.max(directCount, listCount, statsCount);
+    return CatalogPayload.getEpisodeCount(anime);
   },
 
   getEpisodeSummary(anime) {
@@ -271,11 +252,7 @@ const Recommendations = {
    * @returns {Array} Sort option objects
    */
   getSortOptions() {
-    return [
-      { value: 'taste', label: 'Best fit for your taste' },
-      { value: 'retention', label: 'Highest Episode Rating Strength (/100)' },
-      { value: 'satisfaction', label: 'Highest Community Score (MAL, /10)' }
-    ];
+    return BrowseFiltering.getSortOptions();
   },
 
   /**

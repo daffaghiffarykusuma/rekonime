@@ -89,6 +89,19 @@ const buildHeadline = ({ hasEpisodeEvidence, episodeRatingStrength, communitySco
   };
 };
 
+const getDetailEvidenceNote = (anime) => {
+  const evidence = anime?.stats?.ratingEvidence;
+  const completion = evidence?.completion === 'finished'
+    ? 'Series finished.'
+    : evidence?.completion === 'airing'
+      ? 'Series still airing. Rating strength is provisional.'
+      : 'Completion status unknown.';
+  const votes = evidence?.medianVotes != null
+    ? `Median ${evidence.medianVotes} votes per episode with known vote counts.`
+    : 'Episode voter counts unavailable.';
+  return `${completion} ${votes} This is a rating index, not a chance of finishing.`;
+};
+
 /**
  * @returns {{
  *   hasEpisodeEvidence: boolean,
@@ -97,6 +110,7 @@ const buildHeadline = ({ hasEpisodeEvidence, episodeRatingStrength, communitySco
  *   communityScore: number|null,          0-10
  *   communityScoreClass: string,
  *   evidenceLabel: string,                coverage, limited, and provisional notes
+ *   detailEvidenceNote: string,           detail-view completion and median-vote summary
  *   start: number|null, stay: number|null, finish: number|null,   episode rating patterns
  *   headline: { value, kind, label, note, className }             the one signal a card leads with
  * }}
@@ -107,6 +121,7 @@ const getRatingSignals = (anime) => {
   const episodeRatingStrength = roundedWhen(hasEpisodeEvidence, stats?.retentionScore);
   const communityScore = Number.isFinite(anime?.communityScore) ? anime.communityScore : null;
   const evidenceLabel = getRatingEvidenceLabel(anime);
+  const detailEvidenceNote = getDetailEvidenceNote(anime);
   const churn = stats?.churnRisk?.score;
   return {
     hasEpisodeEvidence,
@@ -115,6 +130,7 @@ const getRatingSignals = (anime) => {
     communityScore,
     communityScoreClass: getCommunityScoreClass(communityScore),
     evidenceLabel,
+    detailEvidenceNote,
     start: roundedWhen(hasEpisodeEvidence && hasOpeningEvidence(anime), stats?.threeEpisodeHook),
     stay: roundedWhen(hasEpisodeEvidence && Number.isFinite(churn), 100 - churn),
     finish: roundedWhen(hasEpisodeEvidence, stats?.worthFinishing),

@@ -83,14 +83,6 @@ const appSeoMethods = {
     return `${cleaned.slice(0, 157).trim()}...`;
   },
 
-  getSynopsisForAnime(anime) {
-    if (!anime) return '';
-    const synopsis = String(anime.synopsis || '').trim();
-    if (synopsis) return synopsis;
-    const cacheKey = anime.anilistId || anime.title;
-    return this.getCachedSynopsis(cacheKey);
-  },
-
   updateMetaForAnime(anime, descriptionOverride = '') {
     if (!anime) {
       this.resetMetaToDefault();

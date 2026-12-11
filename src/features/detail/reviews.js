@@ -4,6 +4,8 @@ import { SchemaValidator } from '../catalog/schema-validator.js';
 import { HealthMonitor } from '../../shared/runtime/healthMonitor.js';
 import { sanitizeUrl as sanitizeSafeUrl, sanitizeImageUrl as sanitizeSafeImageUrl } from '../../shared/security/urlSanitizer.ts';
 import { setHTML } from '../../shared/security/trusted-types.js';
+import { escapeHtml, escapeAttr, decodeHtmlEntities } from '../../shared/security/html-escape.ts';
+import { renderSynopsis } from './detail-synopsis.ts';
 
 /**
  * Reviews Service - Fetches MyAnimeList reviews via Jikan, with an AniList fallback.
@@ -116,20 +118,11 @@ const ReviewsService = {
   },
 
   escapeHtml(value) {
-    return String(value ?? '').replace(/[&<>"']/g, (char) => {
-      switch (char) {
-        case '&': return '&amp;';
-        case '<': return '&lt;';
-        case '>': return '&gt;';
-        case '"': return '&quot;';
-        case '\'': return '&#39;';
-        default: return char;
-      }
-    });
+    return escapeHtml(value);
   },
 
   escapeAttr(value) {
-    return this.escapeHtml(value).replace(/`/g, '&#96;');
+    return escapeAttr(value);
   },
 
   sanitizeUrl(rawUrl) {
@@ -155,40 +148,7 @@ const ReviewsService = {
   },
 
   decodeHtmlEntities(text) {
-    if (!text) return '';
-    const named = {
-      amp: '&',
-      lt: '<',
-      gt: '>',
-      quot: '"',
-      apos: '\'',
-      nbsp: ' ',
-      rsquo: '\'',
-      lsquo: '\'',
-      ldquo: '"',
-      rdquo: '"',
-      mdash: '-',
-      ndash: '-',
-      hellip: '...'
-    };
-
-    let decoded = String(text);
-    for (let i = 0; i < 2; i += 1) {
-      decoded = decoded
-        .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
-          const code = Number.parseInt(hex, 16);
-          return Number.isFinite(code) ? String.fromCharCode(code) : _;
-        })
-        .replace(/&#(\d+);/g, (_, num) => {
-          const code = Number.parseInt(num, 10);
-          return Number.isFinite(code) ? String.fromCharCode(code) : _;
-        })
-        .replace(/&([a-z]+);/gi, (match, name) => {
-          const key = String(name || '').toLowerCase();
-          return Object.prototype.hasOwnProperty.call(named, key) ? named[key] : match;
-        });
-    }
-    return decoded;
+    return decodeHtmlEntities(text);
   },
 
   sanitizeReviewText(text) {
@@ -896,28 +856,7 @@ const ReviewsService = {
    * @returns {string} HTML string
    */
   renderSynopsis(description) {
-    if (!description) {
-      return '';
-    }
-
-    // Clean up the description (remove any remaining HTML-like artifacts)
-    const cleanDescription = this.decodeHtmlEntities(description)
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<[^>]*>/g, '')
-      .trim();
-
-    if (!cleanDescription) {
-      return '';
-    }
-
-    const safeDescription = this.escapeHtml(cleanDescription);
-
-    return `
-      <div class="anime-synopsis">
-        <h3>Synopsis</h3>
-        <p class="synopsis-text">${safeDescription}</p>
-      </div>
-    `;
+    return renderSynopsis(description);
   },
 
   /**

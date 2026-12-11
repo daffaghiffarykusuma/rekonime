@@ -615,10 +615,11 @@ test('Watchlist progress survives a full catalog arriving after the edit', async
   });
   await page.route('https://graphql.anilist.co', route => route.fulfill({ json: { data: { Page: { media: [] } } } }));
   await page.goto('/watchlist.html');
+  // Lazily boot the full App shell via MAL import so interaction triggers fetch the catalog.
   await page.getByText('Manage data', { exact: true }).click();
-  const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export backup', exact: true }).click();
-  await (await downloadPromise).path();
+  await page.getByRole('button', { name: 'Import MAL progress', exact: true }).click();
+  await expect(page.locator('#settings-modal')).toBeVisible();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   const input = page.getByRole('spinbutton', { name: 'Episodes watched' });
   await input.fill('5');
   await input.press('Tab');

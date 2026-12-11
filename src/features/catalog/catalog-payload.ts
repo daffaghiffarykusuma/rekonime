@@ -236,6 +236,86 @@ const validateAnimeData = (animeList) => {
   return { isValid, errors, itemCount: animeList.length };
 };
 
+let cachedStatsModule = null;
+let cachedStatsModulePromise = null;
+
+const defaultLoadStatsModule = () => {
+  if (cachedStatsModule) return Promise.resolve(cachedStatsModule);
+  if (cachedStatsModulePromise) return cachedStatsModulePromise;
+  cachedStatsModulePromise = import('../discovery/stats.ts')
+    .then((module) => {
+      cachedStatsModule = module.Stats;
+      return cachedStatsModule;
+    })
+    .catch((error) => {
+      cachedStatsModulePromise = null;
+      throw error;
+    });
+  return cachedStatsModulePromise;
+};
+
+const hydrateCatalogStats = async (
+  animeData,
+  scoreProfile = null,
+  { loadStatsModule = defaultLoadStatsModule, logger = null } = {}
+) => {
+  if (!Array.isArray(animeData) || animeData.length === 0) {
+    return { animeData: Array.isArray(animeData) ? animeData : [], scoreProfile };
+  }
+
+  let needsStats = false;
+  let needsColorIndex = false;
+  for (let i = 0; i < animeData.length; i += 1) {
+    const anime = animeData[i];
+    if (!anime?.stats) needsStats = true;
+    if (!Number.isFinite(anime?.colorIndex)) needsColorIndex = true;
+    if (needsStats && needsColorIndex) break;
+  }
+
+  if (!needsStats) {
+    if (needsColorIndex) {
+      animeData.forEach((anime, index) => {
+        if (!Number.isFinite(anime.colorIndex)) {
+          anime.colorIndex = index;
+        }
+      });
+    }
+    return { animeData, scoreProfile };
+  }
+
+  let Stats = null;
+  try {
+    Stats = await loadStatsModule();
+  } catch (error) {
+    if (logger?.error) {
+      logger.error('[hydrateCatalogStats] Failed to load stats module', { error });
+    } else {
+      console.error('[hydrateCatalogStats] Failed to load stats module:', error);
+    }
+    return { animeData, scoreProfile };
+  }
+
+  // A payload profile without the strength quantile table (older payloads) gets one built from
+  // this catalog, so locally calculated strengths stay catalog percentiles like stored ones.
+  const payloadProfile = isValidScoreProfile(scoreProfile) ? scoreProfile : null;
+  const resolvedProfile = !payloadProfile
+    ? Stats.buildScoreProfile(animeData)
+    : Stats.isValidStrengthQuantiles(payloadProfile.strengthQuantiles)
+      ? payloadProfile
+      : Stats.withStrengthQuantiles(Stats.resolveScoreProfile(payloadProfile), animeData);
+
+  animeData.forEach((anime, index) => {
+    if (!anime.stats) {
+      anime.stats = Stats.calculateAllStats(anime, resolvedProfile);
+    }
+    if (!Number.isFinite(anime.colorIndex)) {
+      anime.colorIndex = index;
+    }
+  });
+
+  return { animeData, scoreProfile: resolvedProfile };
+};
+
 const prepareCatalogPayloadState = (
   payload,
   {
@@ -255,12 +335,6 @@ const prepareCatalogPayloadState = (
     isFullDataLoaded: Boolean(isFull),
     catalogStatus: isFull ? 'full' : 'embedded',
     catalogReady: true,
-    gridState: {
-      sortedCache: null,
-      sortedKey: '',
-      sortedSource: null,
-      sortedIsPartial: false
-    },
     activeFilters: preserveFilters ? null : cloneDefaultActiveFilters(defaultActiveFilters)
   };
 };
@@ -296,6 +370,7 @@ const prepareCatalogPayloadApplication = (payload, {
 
 const CatalogPayload = {
   isValid: isValidCatalogPayload,
+  hydrateStats: hydrateCatalogStats,
   prepareApplication: prepareCatalogPayloadApplication,
   prepareState: prepareCatalogPayloadState,
   normalizeAnimeData,
@@ -311,6 +386,7 @@ const CatalogPayload = {
 
 export {
   CatalogPayload,
+  hydrateCatalogStats,
   getDeclaredEpisodeCount,
   isValidCatalogPayload,
   prepareCatalogPayloadApplication,

@@ -1,5 +1,8 @@
 // @ts-nocheck
 import { IMAGE_PLACEHOLDER } from '../../shared/runtime/image-placeholder.js';
+import { escapeHtml, escapeAttr, sanitizeClassList, sanitizeClassToken } from '../../shared/security/html-escape.ts';
+import { renderSynopsis } from './detail-synopsis.ts';
+import { CatalogPayload } from '../catalog/catalog-payload.ts';
 import { Recommendations } from '../discovery/recommendations.ts';
 import { getRatingSignals } from '../discovery/rating-evidence.ts';
 
@@ -168,21 +171,11 @@ const renderDetailTabs = ({
 const renderDetailContent = (anime, {
   animeData = [],
   synopsis = '',
-  escapeHtml,
-  escapeAttr,
-  sanitizeImageUrl,
-  sanitizeClassList,
-  sanitizeClassToken,
-  buildImageSrcset,
-  getImageDimensions,
-  getImageFallbackAttrs,
-  getEpisodeCount,
-  renderSynopsis,
-  renderSynopsisLoading,
-  renderTrailerSection,
-  renderReviewsLoading,
-  renderWatchlistControls
-}) => {
+  buildImageAttributes,
+  getEpisodeCount = (entry) => CatalogPayload.getEpisodeCount(entry),
+  renderTrailerSection = () => '',
+  renderWatchlistControls = () => ''
+} = {}) => {
   const synopsisMarkup = renderSynopsis(synopsis);
   const synopsisSection = synopsisMarkup || renderSynopsisLoading();
   const episodeCount = getEpisodeCount(anime);
@@ -195,15 +188,11 @@ const renderDetailContent = (anime, {
   const safeStayScore = Number.isFinite(stayScore) ? stayScore : 0;
   const safeFinishScore = Number.isFinite(finishScore) ? finishScore : 0;
   const safeTitle = escapeHtml(anime.title);
-  const { src: detailSrc, srcset: detailSrcset, sizes: detailSizes, fallback: detailFallback } = buildImageSrcset(anime.cover, { sizeKey: 'detail', preferOptimized: false });
-  const safeCover = escapeAttr(detailSrc || sanitizeImageUrl(anime.cover));
-  const detailSrcsetAttr = detailSrcset ? `srcset="${escapeAttr(detailSrcset)}"` : '';
-  const detailSizesAttr = detailSizes ? `sizes="${escapeAttr(detailSizes)}"` : '';
-  const detailDims = getImageDimensions('detail');
-  const detailDimAttrs = detailDims ? `width="${detailDims.width}" height="${detailDims.height}"` : '';
-  const detailFallbackAttrs = getImageFallbackAttrs({
-    fallbackSrc: detailFallback,
-    placeholder: IMAGE_PLACEHOLDER
+  const detailImageAttrs = buildImageAttributes({
+    coverUrl: anime.cover,
+    sizeKey: 'detail',
+    placeholder: IMAGE_PLACEHOLDER,
+    preferOptimized: false
   });
   const decision = signals.headline;
   const detailDecisionClass = sanitizeClassList('detail-verdict', decision.className);
@@ -212,7 +201,7 @@ const renderDetailContent = (anime, {
 
   return `
     <div class="detail-header">
-      <img src="${safeCover}" ${detailSrcsetAttr} ${detailSizesAttr} alt="${safeTitle}" class="detail-cover" ${detailDimAttrs} ${detailFallbackAttrs}>
+      <img ${detailImageAttrs} alt="${safeTitle}" class="detail-cover">
       <div class="detail-info">
         <div class="detail-title-row">
           <h2 class="detail-title" id="detail-modal-title">${safeTitle}</h2>
@@ -229,7 +218,7 @@ const renderDetailContent = (anime, {
             <strong class="detail-verdict-value">${escapeHtml(decision.value)}</strong>
             <span class="detail-verdict-copy">${escapeHtml(decision.note)}</span>
           </div>
-          <p class="rating-evidence-note">${escapeHtml(anime.stats?.ratingEvidence?.completion === 'finished' ? 'Series finished.' : anime.stats?.ratingEvidence?.completion === 'airing' ? 'Series still airing. Rating strength is provisional.' : 'Completion status unknown.')} ${escapeHtml(anime.stats?.ratingEvidence?.medianVotes != null ? `Median ${anime.stats.ratingEvidence.medianVotes} votes per episode with known vote counts.` : 'Episode voter counts unavailable.')} This is a rating index, not a chance of finishing.</p>
+          <p class="rating-evidence-note">${escapeHtml(signals.detailEvidenceNote)}</p>
           <div class="detail-stats">
             <div class="detail-stat has-tooltip" tabindex="0">
               <span class="detail-stat-value ${malSatisfactionClass}">${malSatisfactionScore !== null ? `${malSatisfactionScore.toFixed(1)}/10` : 'N/A'}</span>
@@ -250,12 +239,11 @@ const renderDetailContent = (anime, {
     ${renderDetailTabs({
     breakdown,
     synopsisSection,
-    franchiseSection: renderFranchiseHubSection(anime, { escapeHtml, escapeAttr, sanitizeClassToken }),
+    franchiseSection: renderFranchiseHubSection(anime),
     trailerSection: renderTrailerSection(anime),
     reviewsSection: renderReviewsLoading(),
     similarSection: renderSimilarAnimeSection(anime, {
-      animeData, getImageDimensions, getEpisodeCount, escapeHtml, escapeAttr,
-      sanitizeImageUrl, buildImageSrcset, getImageFallbackAttrs
+      animeData, getEpisodeCount, buildImageAttributes
     })
   })}
   `;
@@ -298,7 +286,11 @@ const getFranchiseModeLabel = (mode) => {
     }
 };
 
-const renderFranchiseHubSection = (anime, { escapeHtml, escapeAttr, sanitizeClassToken }) => {
+const renderFranchiseHubSection = (anime, {
+  escapeHtml: html = escapeHtml,
+  escapeAttr: attr = escapeAttr,
+  sanitizeClassToken: classToken = sanitizeClassToken
+} = {}) => {
     const franchise = getFranchiseData(anime);
     if (!franchise) return '';
 
@@ -395,15 +387,12 @@ const renderFranchiseHubSection = (anime, { escapeHtml, escapeAttr, sanitizeClas
    * @returns {string} HTML string
    */
 const renderSimilarAnimeSection = (anime, {
-  animeData = [], getImageDimensions, getEpisodeCount, escapeHtml, escapeAttr,
-  sanitizeImageUrl, buildImageSrcset, getImageFallbackAttrs
-}) => {
+  animeData = [], getEpisodeCount = (entry) => CatalogPayload.getEpisodeCount(entry), buildImageAttributes
+} = {}) => {
     const similarResults = Recommendations.getSimilarAnime(animeData, anime, 6);
     const hasGenres = Array.isArray(anime?.genres) && anime.genres.length > 0;
     const hasThemes = Array.isArray(anime?.themes) && anime.themes.length > 0;
     const canMatch = hasGenres && hasThemes;
-    const simDims = getImageDimensions('similar');
-    const simDimAttrs = simDims ? `width="${simDims.width}" height="${simDims.height}"` : '';
 
     const formatTags = (tags, max = 2) => {
       if (!Array.isArray(tags) || tags.length === 0) return 'None';
@@ -436,24 +425,20 @@ const renderSimilarAnimeSection = (anime, {
       const sharedThemes = formatTags(result.sharedThemes);
       const safeId = escapeAttr(similar.id);
       const safeTitle = escapeHtml(similar.title);
-      const safeCover = escapeAttr(sanitizeImageUrl(similar.cover));
       const safeGenres = escapeHtml(sharedGenres);
       const safeThemes = escapeHtml(sharedThemes);
       const labelTitle = similar.title || 'this anime';
       const labelYear = similar.year ? `, ${similar.year}` : '';
       const cardLabel = escapeAttr(`View details for ${labelTitle}${labelYear}`);
 
-      const { src: simSrc, srcset: simSrcset, sizes: simSizes, fallback: simFallback } = buildImageSrcset(similar.cover, { sizeKey: 'similar' });
-      const safeSimCover = escapeAttr(simSrc || sanitizeImageUrl(similar.cover));
-      const simSrcsetAttr = simSrcset ? `srcset="${escapeAttr(simSrcset)}"` : '';
-      const simSizesAttr = simSizes ? `sizes="${escapeAttr(simSizes)}"` : '';
-      const simFallbackAttrs = getImageFallbackAttrs({
-        fallbackSrc: simFallback,
+      const simImageAttrs = buildImageAttributes({
+        coverUrl: similar.cover,
+        sizeKey: 'similar',
         placeholder: IMAGE_PLACEHOLDER
       });
       return `
                 <div class="similar-card" data-action="open-anime" data-anime-id="${safeId}" role="button" tabindex="0" aria-label="${cardLabel}">
-                  <img src="${safeSimCover}" ${simSrcsetAttr} ${simSizesAttr} alt="${safeTitle}" class="similar-cover" ${simDimAttrs} ${simFallbackAttrs}>
+                  <img ${simImageAttrs} alt="${safeTitle}" class="similar-cover">
                   <div class="similar-info">
                     <div class="similar-title">${safeTitle}</div>
                     <div class="similar-tags">

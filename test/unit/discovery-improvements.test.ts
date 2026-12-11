@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Recommendations } from '../../src/features/discovery/recommendations.ts';
 import { prepareDiscoveryCandidates } from '../../src/features/discovery/recommendation-eligibility.ts';
-import { buildContinueWatchingModel } from '../../src/features/watchlist/continue-watching.ts';
+import { buildContinueWatchingModel } from '../../src/features/watchlist/watchlist-entry-presentation.ts';
 import { createTasteProfileStore } from '../../src/features/preferences/taste-profile.ts';
 
 const franchise = { id: 'series', mode: 'linear', entryAnimeId: 'first', items: [

@@ -8,9 +8,10 @@ import {
   insertHTML,
   replaceOuterHTML
 } from '../../shared/security/trusted-types.js';
+import { escapeAttr as defaultEscapeAttr } from '../../shared/security/html-escape.ts';
 
 const createDetailMedia = ({
-  escapeAttr,
+  escapeAttr = defaultEscapeAttr,
   shouldEmbedTrailers,
   shouldAutoplayTrailers
 }) => {

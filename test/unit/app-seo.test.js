@@ -17,7 +17,6 @@ const createSeoHost = (overrides = {}) => ({
   resolveUrl: (value) => (value ? new URL(value, 'https://rekonime.test/').toString() : ''),
   buildUrlForAnime: (id) => `https://rekonime.test/?anime=${encodeURIComponent(id)}`,
   getBaseUrl: () => 'https://rekonime.test/',
-  getCachedSynopsis: (key) => (key === 'cached' ? 'Cached synopsis' : ''),
   ...overrides
 });
 
@@ -61,13 +60,6 @@ test('meta descriptions are trimmed to 160 characters', () => {
   const description = host.buildMetaDescription('word '.repeat(60));
   assert.ok(description.length <= 160);
   assert.ok(description.endsWith('...'));
-});
-
-test('synopsis falls back to the cached copy', () => {
-  const host = createSeoHost();
-  assert.equal(host.getSynopsisForAnime(null), '');
-  assert.equal(host.getSynopsisForAnime({ synopsis: ' Own ' }), 'Own');
-  assert.equal(host.getSynopsisForAnime({ anilistId: 'cached' }), 'Cached synopsis');
 });
 
 test('structured data without an image keeps a summary card', () => {

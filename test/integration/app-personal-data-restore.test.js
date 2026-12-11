@@ -25,6 +25,7 @@ const restoredEntry = {
 };
 
 test('App refreshes Watchlist-dependent UI after Personal Data Restore', async () => {
+  document.body.innerHTML = '';
   const originals = {
     detailExperience: App.detailExperience,
     getTasteProfileStore: App.getTasteProfileStore,
@@ -83,8 +84,8 @@ test('App refreshes Watchlist-dependent UI after Personal Data Restore', async (
       'taste-profile',
       'recommendations',
       'watchlist',
-      'controls:restored',
       'airing',
+      'controls:restored',
       'Personal data restored.'
     ]);
   } finally {

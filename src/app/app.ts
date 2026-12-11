@@ -3,7 +3,7 @@ import { IMAGE_PLACEHOLDER } from '../shared/runtime/image-placeholder.js';
 import { appSeoMethods } from './app-seo.ts';
 import { Recommendations } from '../features/discovery/recommendations.ts';
 import { Discovery } from '../features/discovery/discovery.js';
-import { BrowseFiltering } from '../features/discovery/browse-filtering.ts';
+import { BrowseFiltering, createBrowseViewFiltering } from '../features/discovery/browse-filtering.ts';
 import { SidebarPreference } from '../shared/ui/sidebar-preference.ts';
 import { CacheManager } from '../shared/services/cache-manager.ts';
 import { createDetailExperience } from '../features/detail/detail-experience.ts';
@@ -11,22 +11,22 @@ import { createAppCatalogRuntime } from '../features/catalog/catalog-loader.ts';
 import { CatalogPayload } from '../features/catalog/catalog-payload.ts';
 import { Logger } from '../shared/services/logger.ts';
 import { HealthMonitor } from '../shared/runtime/healthMonitor.js';
-import { createImageProxyRuntime } from '../shared/runtime/image-proxy-runtime.js';
+import { createImageProxyRuntime, sanitizeCoverImageUrl } from '../shared/runtime/image-proxy-runtime.ts';
+import { escapeHtml, escapeAttr, sanitizeClassToken, sanitizeClassList } from '../shared/security/html-escape.ts';
 import { getRatingSignals } from '../features/discovery/rating-evidence.ts';
 import { createRuntimeCapabilities, yieldToMain } from '../shared/runtime/runtime-capabilities.ts';
 import { createDiscoveryShortlist } from '../features/discovery/discovery-shortlist.ts';
 import { runHomeAction } from './home-action-commands.ts';
 import {
+  buildContinueWatchingModel,
   renderWatchlistControlsHtml,
   updateWatchlistControlsElement
 } from '../features/watchlist/watchlist-entry-presentation.ts';
 import { createWatchlistAiringDashboardAdapter } from '../features/watchlist/watchlist-airing-dashboard-adapter.ts';
-import { sanitizeUrl as sanitizeSafeUrl, sanitizeImageUrl as sanitizeSafeImageUrl } from '../shared/security/urlSanitizer.ts';
-import { readImportText } from '../shared/security/import-limits.ts';
+import { sanitizeUrl as sanitizeSafeUrl } from '../shared/security/urlSanitizer.ts';
 import {
   setHTML,
-  insertHTML,
-  setScriptSource
+  insertHTML
 } from '../shared/security/trusted-types.js';
 import {
   WATCH_STATUS_VALUES,
@@ -34,15 +34,16 @@ import {
   normalizeWatchlistSnapshot,
   createWatchlistLifecycle
 } from '../features/watchlist/watchlist-state.js';
-import { createWatchlistLifecycleRuntime } from '../features/watchlist/watchlist-lifecycle-runtime.ts';
-import { buildContinueWatchingModel } from '../features/watchlist/continue-watching.ts';
-import { recordBackupExport, updateBackupStatus } from '../features/preferences/backup-status.ts';
+import { createWatchlistLifecycleRuntime, resolveEpisodeTotal } from '../features/watchlist/watchlist-lifecycle-runtime.ts';
+import {
+  createPersonalDataCoordinator,
+  createViewingPreferences
+} from '../features/preferences/viewing-preferences.ts';
 import { renderMalImport } from '../features/watchlist/mal-import-presentation.ts';
 import { createWatchlistImportWorkflow } from '../features/watchlist/watchlist-import-workflow.ts';
-import { createTasteProfileStore, TASTE_PROFILE_STORAGE_KEY } from '../features/preferences/taste-profile.ts';
+import { createTasteProfileStore } from '../features/preferences/taste-profile.ts';
 import {
-  recoverPendingPersonalDataRestore,
-  restorePersonalData
+  recoverPendingPersonalDataRestore
 } from '../features/preferences/personal-data-restore.ts';
 import { dismissToast as dismissToastNotification, feedbackToastOptions, showToast as showToastNotification } from '../shared/ui/toast.ts';
 
@@ -55,8 +56,18 @@ const NON_GENRE_TAGS = new Set(['Award Winning']);
 const App = {
   ...appSeoMethods,
   animeData: [],
-  filteredData: [],
-  currentSort: 'taste',
+  browseView: null,
+  get filteredData() { return this.getBrowseView().getFilteredData(); },
+  set filteredData(value) { this.getBrowseView().setFilteredData(value); },
+  get currentSort() { return this.getBrowseView().getSort(); },
+  set currentSort(value) { this.getBrowseView().setSort(value); },
+  get activeFilters() { return this.getBrowseView().getActiveFilters(); },
+  set activeFilters(value) { this.getBrowseView().setActiveFilters(value); },
+  get filterOptions() { return this.getBrowseView().getFilterOptions(); },
+  set filterOptions(value) { this.getBrowseView().setFilterOptions(value); },
+  get lastAppliedSearchQuery() { return this.getBrowseView().getLastAppliedSearchQuery(); },
+  set lastAppliedSearchQuery(value) { this.getBrowseView().setLastAppliedSearchQuery(value); },
+  get headerSearchState() { return this.getBrowseView().getHeaderSearchState(); },
   filterPanelOpen: false,
   filterPanelRendered: false,
   filterPanelRenderHandle: null,
@@ -64,9 +75,6 @@ const App = {
   siteName: 'Rekonime',
   preferredHomePath: '/',
   basePageUrl: '',
-  embeddedDataPromise: null,
-  statsModule: null,
-  statsModulePromise: null,
   dataSources: {
     full: 'data/anime.full.index.json',
     detailBase: 'data/anime.detail'
@@ -78,8 +86,6 @@ const App = {
     timeoutMs: 12000
   },
   fullCatalogTimeoutMs: 30000,
-  fullCatalogPreloadPromise: null,
-  fullCatalogInteractionListeners: [],
   preloadHintsAdded: false,
   defaultMeta: {
     title: '',
@@ -89,10 +95,10 @@ const App = {
   },
   legacyWatchlistStorageKey: 'rekonime.bookmarks',
   watchlistStorageKey: 'rekonime.watchlist',
-  settingsStorageKey: 'rekonime.settings',
   catalogCacheMaxAgeMs: 30 * 24 * 60 * 60 * 1000,
   watchlistVersion: 1,
-  settings: null,
+  viewingPreferences: null,
+  personalDataCoordinator: null,
   settingsRendered: false,
   watchlistImportWorkflow: null,
   watchlistEntries: new Map(),
@@ -106,12 +112,6 @@ const App = {
     themes: { expanded: false }
   },
   discoveryShortlist: null,
-  headerSearchState: {
-    query: '',
-    results: [],
-    activeIndex: -1
-  },
-  lastAppliedSearchQuery: '',
   searchMaxResults: 8,
   runtimeCapabilities: null,
   registeredListeners: [],
@@ -136,17 +136,6 @@ const App = {
   deferFilterUiHandle: null,
   deferFilterUiUsed: false,
   virtualScrollingEnabled: true,
-  imageDimensions: {
-    card: { width: 240, height: 360 },
-    recommendation: { width: 320, height: 190 },
-    search: { width: 40, height: 56 },
-    similar: { width: 200, height: 140 },
-    detail: { width: 150, height: 210 },
-    seed: { width: 32, height: 45 }
-  },
-  imageProxyStatusKey: 'rekonime.imageProxyStatus',
-  imageProxyStatusTtlMs: 6 * 60 * 60 * 1000,
-  imageProxyCheckTimeoutMs: 2500,
   imageProxyRuntime: null,
   airingDashboardAdapter: null,
   catalogRuntime: null,
@@ -154,6 +143,23 @@ const App = {
 
   getCache() {
     return CacheManager;
+  },
+
+  getBrowseView() {
+    if (!this.browseView) {
+      this.browseView = createBrowseViewFiltering({
+        getAnimeData: () => this.animeData,
+        scoreForTaste: (list) => this.getTasteProfileStore().scoreForTaste(list),
+        searchMaxResults: this.searchMaxResults,
+        normalizeHomePath: (url) => this.normalizeHomePath(url),
+        buildCanonicalUrl: (url) => this.buildCanonicalUrl(url),
+        setCanonicalUrl: (url) => this.setCanonicalUrl(url),
+        isCatalogPage: () => this.isCatalogPage(),
+        queueIdleTask: (callback, options) => this.getRuntimeCapabilities().queueIdleTask(callback, options),
+        cancelIdleTask: (handle) => this.getRuntimeCapabilities().cancelIdleTask(handle)
+      });
+    }
+    return this.browseView;
   },
 
   getCatalogRuntime() {
@@ -169,7 +175,27 @@ const App = {
 
   getDetailExperience() {
     if (!this.detailExperience) {
-      this.detailExperience = createDetailExperience(this, { catalogRuntime: this.getCatalogRuntime() });
+      this.detailExperience = createDetailExperience({
+        getAnimeData: () => this.animeData,
+        getWatchlistSnapshot: (animeId) => this.getWatchlistSnapshot(animeId),
+        renderWatchlistControls: (anime) => this.renderWatchlistControls(anime),
+        updateWatchlistControls: (animeId) => this.updateWatchlistControls(animeId),
+        buildImageAttributes: (options) => this.getImageProxyRuntime().buildImageAttributes(options),
+        shouldEmbedTrailers: () => this.shouldEmbedTrailers(),
+        shouldAutoplayTrailers: () => this.shouldAutoplayTrailers(),
+        setModalVisibility: (id, open, options) => this.getRuntimeCapabilities().setModalVisibility(id, open, options),
+        updateMetaForAnime: (anime, description) => this.updateMetaForAnime(anime, description),
+        updateMetaForFilters: () => this.updateMetaForFilters(),
+        resetMetaToDefault: () => this.resetMetaToDefault(),
+        getBasePageUrl: () => this.basePageUrl,
+        normalizeHomePath: (url) => this.normalizeHomePath(url),
+        buildCanonicalUrl: (url) => this.buildCanonicalUrl(url),
+        setCanonicalUrl: (url) => this.setCanonicalUrl(url),
+        emitEvent: (name, detail) => this.emitAppEvent(name, detail),
+        onRendered: () => this.updatePrefetchObserving(),
+        getLogger: () => this.getLogger(),
+        getPerformanceNow: () => this.getPerformanceNow()
+      }, { catalogRuntime: this.getCatalogRuntime() });
     }
     return this.detailExperience;
   },
@@ -296,6 +322,50 @@ const App = {
     return this.tasteProfileStore;
   },
 
+  getViewingPreferences() {
+    if (!this.viewingPreferences) {
+      this.viewingPreferences = createViewingPreferences({
+        storage: this.getCache(),
+        isMobileViewport: () => this.isMobileViewport(),
+        onTrailerPolicyChange: () => this.detailExperience?.refreshTrailerSection()
+      });
+    }
+    return this.viewingPreferences;
+  },
+
+  getPersonalDataCoordinator() {
+    if (!this.personalDataCoordinator) {
+      this.personalDataCoordinator = createPersonalDataCoordinator({
+        getStorage: () => this.getCache(),
+        watchlistStorageKey: this.watchlistStorageKey,
+        getTasteProfileStore: () => this.getTasteProfileStore(),
+        getWatchlistLifecycle: () => this.getWatchlistLifecycle(),
+        viewingPreferences: this.getViewingPreferences(),
+        host: {
+          reloadWatchlist: () => this.loadWatchlist(),
+          refreshTasteProfileEvidence: () => this.refreshTasteProfileEvidence(),
+          updateTasteProfileUi: () => this.updateTasteProfileUi(),
+          renderRecommendations: () => this.renderRecommendations(),
+          renderWatchlist: () => this.renderWatchlist(),
+          updateWatchlistControls: (animeId) => this.updateWatchlistControls(animeId),
+          getCurrentAnimeId: () => this.currentAnimeId,
+          scheduleAiringDashboard: () => this.scheduleAiringDashboardRender(),
+          emitWatchlistUpdated: (changedIds) => this.emitAppEvent('rekonime:watchlist-updated', {
+            id: '',
+            removed: false,
+            changedIds
+          }),
+          renderContinueWatching: () => this.renderContinueWatching(),
+          announce: (message) => this.showToast(message),
+          isWatchlistPageRenderer: () => this.isDedicatedWatchlistPage(),
+          isSettingsFocused: () => Boolean(document.getElementById('settings-content')?.contains(document.activeElement)),
+          getLogger: () => this.getLogger()
+        }
+      });
+    }
+    return this.personalDataCoordinator;
+  },
+
   markCatalogFresh() {
     if (HealthMonitor?.markDataFresh) {
       HealthMonitor.markDataFresh('catalog');
@@ -303,21 +373,6 @@ const App = {
         HealthMonitor.performHealthChecks();
       }
     }
-  },
-
-  async loadStatsModule() {
-    if (this.statsModule) return this.statsModule;
-    if (this.statsModulePromise) return this.statsModulePromise;
-    this.statsModulePromise = import('../features/discovery/stats.ts')
-      .then((module) => {
-        this.statsModule = module.Stats;
-        return this.statsModule;
-      })
-      .catch((error) => {
-        this.statsModulePromise = null;
-        throw error;
-      });
-    return this.statsModulePromise;
   },
 
   getPerformanceNow() {
@@ -393,65 +448,10 @@ const App = {
   getImageProxyRuntime() {
     if (!this.imageProxyRuntime) {
       this.imageProxyRuntime = createImageProxyRuntime({
-        storageKey: this.imageProxyStatusKey,
-        ttlMs: this.imageProxyStatusTtlMs,
-        timeoutMs: this.imageProxyCheckTimeoutMs,
-        waitForLoad: true,
-        sanitizeImageUrl: (value) => this.sanitizeImageUrl(value),
-        dimensions: this.imageDimensions
+        waitForLoad: true
       });
     }
     return this.imageProxyRuntime;
-  },
-
-  shouldPrefetchFullCatalog() {
-    const connection = this.getConnectionInfo();
-    if (!connection) return true;
-    if (connection.saveData) return false;
-    const type = String(connection.effectiveType || '').toLowerCase();
-    if (type.includes('2g') || type.includes('3g')) return false;
-    return true;
-  },
-
-  setupFullCatalogInteractionTriggers() {
-    if (this.getCatalogRuntime().hasInteractionCaptured() || this.isCatalogFull()) return;
-    if (typeof window === 'undefined' || typeof document === 'undefined') return;
-    if (this.fullCatalogInteractionListeners.length > 0) return;
-
-    const handler = () => this.handleFullCatalogInteraction();
-    const passiveOptions = { passive: true };
-
-    const register = (target, event, options = passiveOptions) => {
-      if (!target || typeof target.addEventListener !== 'function') return;
-      target.addEventListener(event, handler, options);
-      this.fullCatalogInteractionListeners.push({ target, event, options, handler });
-    };
-
-    register(window, 'scroll', passiveOptions);
-    register(window, 'wheel', passiveOptions);
-    register(window, 'touchstart', passiveOptions);
-    register(document, 'pointerdown', passiveOptions);
-    register(document, 'keydown');
-  },
-
-  teardownFullCatalogInteractionTriggers() {
-    if (this.fullCatalogInteractionListeners.length === 0) return;
-    this.fullCatalogInteractionListeners.forEach(({ target, event, options, handler }) => {
-      if (target && typeof target.removeEventListener === 'function') {
-        target.removeEventListener(event, handler, options);
-      }
-    });
-    this.fullCatalogInteractionListeners = [];
-  },
-
-  handleFullCatalogInteraction() {
-    const catalogRuntime = this.getCatalogRuntime();
-    if (catalogRuntime.hasInteractionCaptured() || catalogRuntime.isFullLoaded()) return;
-    catalogRuntime.captureInteraction();
-    this.teardownFullCatalogInteractionTriggers();
-    this.getRuntimeCapabilities().queueIdleTask(() => {
-      this.getCatalogRuntime().loadFullCatalog();
-    }, { timeout: 2000 });
   },
 
   emitAppEvent(name, detail = {}) {
@@ -471,57 +471,11 @@ const App = {
   },
 
   escapeHtml(value) {
-    return String(value ?? '').replace(/[&<>"']/g, (char) => {
-      switch (char) {
-        case '&': return '&amp;';
-        case '<': return '&lt;';
-        case '>': return '&gt;';
-        case '"': return '&quot;';
-        case '\'': return '&#39;';
-        default: return char;
-      }
-    });
+    return escapeHtml(value);
   },
 
   escapeAttr(value) {
-    return this.escapeHtml(value).replace(/`/g, '&#96;');
-  },
-
-  decodeHtmlEntities(value) {
-    if (!value) return '';
-    const named = {
-      amp: '&',
-      lt: '<',
-      gt: '>',
-      quot: '"',
-      apos: '\'',
-      nbsp: ' ',
-      rsquo: '\'',
-      lsquo: '\'',
-      ldquo: '"',
-      rdquo: '"',
-      mdash: '-',
-      ndash: '-',
-      hellip: '...'
-    };
-
-    let decoded = String(value);
-    for (let i = 0; i < 2; i += 1) {
-      decoded = decoded
-        .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
-          const code = Number.parseInt(hex, 16);
-          return Number.isFinite(code) ? String.fromCharCode(code) : _;
-        })
-        .replace(/&#(\d+);/g, (_, num) => {
-          const code = Number.parseInt(num, 10);
-          return Number.isFinite(code) ? String.fromCharCode(code) : _;
-        })
-        .replace(/&([a-z]+);/gi, (match, name) => {
-          const key = String(name || '').toLowerCase();
-          return Object.prototype.hasOwnProperty.call(named, key) ? named[key] : match;
-        });
-    }
-    return decoded;
+    return escapeAttr(value);
   },
 
   escapeCssValue(value) {
@@ -533,24 +487,11 @@ const App = {
   },
 
   sanitizeClassToken(value) {
-    const token = String(value ?? '').trim();
-    if (!token) return '';
-    return /^[A-Za-z0-9_-]+$/.test(token) ? token : '';
+    return sanitizeClassToken(value);
   },
 
   sanitizeClassList(...values) {
-    const tokens = [];
-    values.flat().forEach((value) => {
-      String(value ?? '')
-        .split(/\s+/)
-        .forEach((token) => {
-          const safeToken = this.sanitizeClassToken(token);
-          if (safeToken && !tokens.includes(safeToken)) {
-            tokens.push(safeToken);
-          }
-        });
-    });
-    return tokens.join(' ');
+    return sanitizeClassList(...values);
   },
 
   isPlainObject(value) {
@@ -560,49 +501,6 @@ const App = {
   normalizeWatchlistId(value) {
     const key = String(value ?? '').trim();
     return key || '';
-  },
-
-  getSynopsisCacheKey(cacheKey) {
-    if (cacheKey === null || cacheKey === undefined || cacheKey === '') return '';
-    return `rekonime:description:${String(cacheKey)}`;
-  },
-
-  getCachedSynopsis(cacheKey) {
-    const key = this.getSynopsisCacheKey(cacheKey);
-    if (!key) return '';
-    const cache = this.getCache();
-    const cached = cache.getJSON(key, { fallback: '' });
-    if (typeof cached === 'string') {
-      return cached;
-    }
-    if (cached && typeof cached.description === 'string') {
-      return cached.description;
-    }
-    return '';
-  },
-
-  renderSynopsis(description) {
-    if (!description) {
-      return '';
-    }
-
-    const cleanDescription = this.decodeHtmlEntities(description)
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<[^>]*>/g, '')
-      .trim();
-
-    if (!cleanDescription) {
-      return '';
-    }
-
-    const safeDescription = this.escapeHtml(cleanDescription);
-
-    return `
-      <div class="anime-synopsis">
-        <h3>Synopsis</h3>
-        <p class="synopsis-text">${safeDescription}</p>
-      </div>
-    `;
   },
 
   renderWatchlistControls(anime) {
@@ -673,14 +571,6 @@ const App = {
     });
   },
 
-  getEpisodeLimitForAnime(animeId) {
-    const anime = this.animeData.find(item => item?.id === animeId);
-    if (!anime) return null;
-    const total = CatalogPayload.getEpisodeCount(anime);
-    if (!Number.isFinite(total) || total <= 0) return null;
-    return total;
-  },
-
   // Watchlist commands: the Watchlist Lifecycle Runtime applies every effect through its host.
   setWatchStatus(animeId, status, { episodeCount } = {}) {
     return this.getWatchlistLifecycleRuntime().setStatus(animeId, status, { episodeCount })?.compatibilityResult ?? null;
@@ -714,7 +604,7 @@ const App = {
     const settingsContent = document.getElementById('settings-content');
     if (settingsContent) {
       setHTML(settingsContent, this.renderSettingsPanel({ includeTitle: false }));
-      updateBackupStatus();
+      this.getViewingPreferences().syncBackupStatusElements();
     }
   },
 
@@ -763,90 +653,16 @@ const App = {
   },
 
   exportPersonalData() {
-    if (this.isDedicatedWatchlistPage()) this.loadWatchlist();
-    const payload = this.getTasteProfileStore().exportData(this.getWatchlistLifecycle().getEntries());
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `rekonime-personal-data-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-    recordBackupExport();
-    this.showToast('Personal data export started.');
+    return this.getPersonalDataCoordinator().exportBackup();
   },
 
-  // Another tab changed saved personal data; reload it so this tab neither shows
-  // stale progress nor overwrites the newer entries on its next save.
   handleExternalStorageChange(event) {
     if (typeof window === 'undefined' || typeof document === 'undefined') return false;
-    const key = event?.key ?? null;
-    const watchlistChanged = key === null || key === this.watchlistStorageKey;
-    const tasteChanged = key === null || key === TASTE_PROFILE_STORAGE_KEY;
-    if (!watchlistChanged && !tasteChanged) return false;
-    try {
-      if (watchlistChanged) this.loadWatchlist();
-      if (tasteChanged) this.getTasteProfileStore().load();
-      this.refreshTasteProfileEvidence();
-      // Re-rendering settings would discard focus or an in-progress import review.
-      const settingsContent = document.getElementById('settings-content');
-      if (!settingsContent?.contains(document.activeElement)) this.updateTasteProfileUi();
-      this.renderRecommendations();
-      if (watchlistChanged) {
-        // The Watchlist page re-renders itself from its own storage listener.
-        if (document.getElementById('watchlist-grid')?.dataset.renderer !== 'watchlist-page') {
-          this.renderWatchlist();
-          this.scheduleAiringDashboardRender();
-        }
-        if (this.currentAnimeId) this.updateWatchlistControls(this.currentAnimeId);
-        this.renderContinueWatching();
-      }
-      return true;
-    } catch (error) {
-      this.getLogger()?.warn?.('Failed to apply personal data changed in another tab', { error });
-      return false;
-    }
+    return this.getPersonalDataCoordinator().handleExternalStorageChange(event);
   },
 
   async restorePersonalDataFile(file) {
-    if (!file) return;
-    try {
-      const text = await readImportText(file);
-      const payload = JSON.parse(text);
-      const result = restorePersonalData(payload, {
-        tasteProfileStore: this.getTasteProfileStore(),
-        watchlistLifecycle: this.getWatchlistLifecycle(),
-        storage: this.getCache()
-      });
-      if (!result.ok) {
-        const message = result.reason === 'unsupported_version'
-          ? 'Restore failed. This Rekonime export version is not supported.'
-          : result.reason === 'storage_failure'
-            ? 'Restore failed. Your existing personal data was kept.'
-            : result.reason === 'rollback_failure'
-              ? 'Restore failed and the previous Watchlist could not be restored.'
-              : 'Restore failed. Use a compatible Rekonime JSON export.';
-        this.showToast(message);
-        return result;
-      }
-      this.updateTasteProfileUi();
-      this.renderRecommendations();
-      if (result.mode === 'full') {
-        this.renderWatchlist();
-        if (this.currentAnimeId) this.updateWatchlistControls(this.currentAnimeId);
-        if (!this.isDedicatedWatchlistPage()) this.scheduleAiringDashboardRender();
-        this.emitAppEvent('rekonime:watchlist-updated', { id: '', removed: false, changedIds: this.getWatchlistLifecycle().getEntries().map(entry => entry.id) });
-        this.renderContinueWatching();
-      }
-      this.showToast('Personal data restored.');
-      return result;
-    } catch (error) {
-      this.showToast(error instanceof Error && error.message.startsWith('This file is too large.')
-        ? error.message : 'Restore failed. Use a Rekonime JSON export.');
-      return { ok: false, reason: 'invalid_file' };
-    }
+    return this.getPersonalDataCoordinator().restoreFromFile(file);
   },
 
   renderMalWatchlistImport() {
@@ -860,7 +676,7 @@ const App = {
     setHTML(container, this.renderSettingsPanel({ includeTitle: false }));
     this.updateSettingsUi();
     this.settingsRendered = true;
-    updateBackupStatus();
+    this.getViewingPreferences().syncBackupStatusElements();
     requestAnimationFrame(() => {
       if (typeof focus === 'object') {
         const value = focus.useMal ? 'mal' : 'keep';
@@ -895,9 +711,11 @@ const App = {
     if (typeof document === 'undefined') return;
     if (!animeId || this.currentAnimeId !== animeId) return;
     const focusedAction = document.activeElement?.closest?.('[data-action]')?.dataset?.action || '';
-    updateWatchlistControlsElement(document, this.getWatchlistLifecycle().getEntry(animeId), {
-      anime: this.animeData.find(item => item?.id === animeId),
-      episodeCount: this.getEpisodeLimitForAnime(animeId)
+    const entry = this.getWatchlistLifecycle().getEntry(animeId);
+    const anime = this.animeData.find(item => item?.id === animeId);
+    updateWatchlistControlsElement(document, entry, {
+      anime,
+      episodeCount: resolveEpisodeTotal(anime, entry?.snapshot)
     });
     if (focusedAction) {
       Array.from(document.querySelectorAll('[data-action]'))
@@ -911,16 +729,7 @@ const App = {
   },
 
   sanitizeImageUrl(rawUrl, { allowRelative = false } = {}) {
-    return sanitizeSafeImageUrl(rawUrl, {
-      allowRelative,
-      allowedHosts: [
-        'cdn.myanimelist.net',
-        'myanimelist.cdn-dena.com',
-        'via.placeholder.com',
-        'i.ytimg.com',
-        'images.weserv.nl'
-      ]
-    });
+    return sanitizeCoverImageUrl(rawUrl, { allowRelative });
   },
 
   getAssetPath(path) {
@@ -1004,94 +813,36 @@ const App = {
   },
 
   getSearchQueryFromUrl(sourceUrl) {
-    try {
-      const url = new URL(sourceUrl || window.location.href);
-      return String(url.searchParams.get('search') || '').trim();
-    } catch (error) {
-      return '';
-    }
+    return BrowseFiltering.getSearchQueryFromUrl(sourceUrl);
   },
 
   setActiveFiltersFromUrl({ updateUi = false } = {}) {
-    const nextFilters = BrowseFiltering.getFiltersFromUrl(undefined, {
-      filterOptions: this.filterOptions,
-      fallbackHref: window.location.href
-    });
-    const changed = !BrowseFiltering.areFiltersEqual(
-      this.activeFilters,
-      nextFilters,
-      Object.keys(this.activeFilters)
-    );
-    this.activeFilters = nextFilters;
+    const outcome = this.getBrowseView().syncFromUrl();
     if (updateUi) {
       this.renderFilterPanel();
       this.renderQuickFilters();
     }
-    return changed;
+    return outcome.filtersChanged;
   },
 
   buildFilterStateUrl(sourceUrl) {
-    try {
-      const url = new URL(sourceUrl || window.location.href);
-      this.normalizeHomePath(url);
-      BrowseFiltering.setFiltersOnUrl(url, this.activeFilters, { filterOptions: this.filterOptions });
-      return url.toString();
-    } catch (error) {
-      return '';
-    }
+    return this.getBrowseView().buildUrl(sourceUrl);
   },
 
   updateUrlForSearch(query, { replace = false } = {}) {
-    if (!this.isCatalogPage()) return '';
-    try {
-      const url = new URL(window.location.href);
-      this.normalizeHomePath(url);
-      const trimmed = String(query || '').trim();
-      if (trimmed) {
-        url.searchParams.set('search', trimmed);
-      } else {
-        url.searchParams.delete('search');
-      }
-      const nextUrl = url.toString();
-      if (nextUrl === window.location.href) {
-        return nextUrl;
-      }
-      const method = replace ? 'replaceState' : 'pushState';
-      window.history[method](window.history.state || {}, '', nextUrl);
-      this.setCanonicalUrl(this.buildCanonicalUrl(nextUrl));
-      return nextUrl;
-    } catch (error) {
-      return '';
-    }
+    return this.getBrowseView().syncSearchToUrl(query, { replace });
   },
 
   updateUrlForFilters({ replace = false } = {}) {
-    if (!this.isCatalogPage()) return '';
-    try {
-      const url = new URL(window.location.href);
-      this.normalizeHomePath(url);
-      BrowseFiltering.setFiltersOnUrl(url, this.activeFilters, { filterOptions: this.filterOptions });
-      const nextUrl = url.toString();
-      if (nextUrl === window.location.href) {
-        return nextUrl;
-      }
-      const method = replace ? 'replaceState' : 'pushState';
-      window.history[method](window.history.state || {}, '', nextUrl);
-      this.setCanonicalUrl(this.buildCanonicalUrl(nextUrl));
-      return nextUrl;
-    } catch (error) {
-      return '';
-    }
+    return this.getBrowseView().syncFiltersToUrl({ replace });
   },
 
   getActiveFilterGroups() {
-    return BrowseFiltering.getActiveFilterGroups(this.activeFilters, this.filterTypeLabels);
+    return this.getBrowseView().getActiveFilterGroups(this.filterTypeLabels);
   },
 
   buildFilterMeta() {
-    return BrowseFiltering.buildFilterMeta({
-      activeFilters: this.activeFilters,
-      searchQuery: this.getCatalogSearchQuery(),
+    return this.getBrowseView().buildMeta({
       filterTypeLabels: this.filterTypeLabels,
       siteName: this.siteName,
       defaultTitle: this.defaultMeta.title,
@@ -1137,99 +888,12 @@ const App = {
     return window.innerWidth <= 640;
   },
 
-  getDefaultSettings() {
-    return {
-      trailerAutoplay: !this.isMobileViewport(),
-      dataSaver: false,
-      // Accessibility settings
-      reducedMotion: false,
-      highContrast: false,
-      largeText: false
-    };
-  },
-
   getSettings() {
-    if (!this.settings) {
-      this.settings = this.getDefaultSettings();
-    }
-    return this.settings;
+    return this.getViewingPreferences().get();
   },
 
   loadSettings() {
-    const defaults = this.getDefaultSettings();
-    this.settings = { ...defaults };
-    if (typeof window === 'undefined') return;
-    const cache = this.getCache();
-    const parsed = cache.getJSON(this.settingsStorageKey, { fallback: null, validate: true });
-
-    if (!parsed || typeof parsed !== 'object') {
-      this.applyAccessibilityAttributes();
-      return;
-    }
-
-    // Load all settings with defaults fallback
-    this.settings.trailerAutoplay = typeof parsed.trailerAutoplay === 'boolean'
-      ? parsed.trailerAutoplay
-      : defaults.trailerAutoplay;
-    this.settings.dataSaver = typeof parsed.dataSaver === 'boolean'
-      ? parsed.dataSaver
-      : defaults.dataSaver;
-    this.settings.reducedMotion = typeof parsed.reducedMotion === 'boolean'
-      ? parsed.reducedMotion
-      : defaults.reducedMotion;
-    this.settings.highContrast = typeof parsed.highContrast === 'boolean'
-      ? parsed.highContrast
-      : defaults.highContrast;
-    this.settings.largeText = typeof parsed.largeText === 'boolean'
-      ? parsed.largeText
-      : defaults.largeText;
-
-    this.applyAccessibilityAttributes();
-  },
-
-  /**
-   * Apply accessibility settings as data attributes on document
-   */
-  applyAccessibilityAttributes() {
-    if (typeof document === 'undefined') return;
-
-    const settings = this.getSettings();
-    const root = document.documentElement;
-
-    // Apply reduced motion
-    if (settings.reducedMotion) {
-      root.setAttribute('data-reduced-motion', 'true');
-    } else {
-      root.removeAttribute('data-reduced-motion');
-    }
-
-    // Apply high contrast
-    if (settings.highContrast) {
-      root.setAttribute('data-high-contrast', 'true');
-    } else {
-      root.removeAttribute('data-high-contrast');
-    }
-
-    // Apply large text
-    if (settings.largeText) {
-      root.setAttribute('data-large-text', 'true');
-    } else {
-      root.removeAttribute('data-large-text');
-    }
-
-    // Apply data saver
-    if (settings.dataSaver) {
-      root.setAttribute('data-data-saver', 'true');
-    } else {
-      root.removeAttribute('data-data-saver');
-    }
-  },
-
-  saveSettings() {
-    if (typeof window === 'undefined') return;
-    if (!this.settings) return;
-    const cache = this.getCache();
-    cache.setJSON(this.settingsStorageKey, this.settings, { validate: true });
+    return this.getViewingPreferences().load();
   },
 
   updateSettingsUi() {
@@ -1242,31 +906,17 @@ const App = {
   },
 
   updateSetting(key, value) {
-    const settings = this.getSettings();
-    if (!Object.prototype.hasOwnProperty.call(settings, key)) return;
-    settings[key] = Boolean(value);
-    this.saveSettings();
+    const outcome = this.getViewingPreferences().update(key, value);
+    if (!outcome.changed) return;
     this.updateSettingsUi();
-
-    // Apply accessibility attributes if needed
-    if (['reducedMotion', 'highContrast', 'largeText', 'dataSaver'].includes(key)) {
-      this.applyAccessibilityAttributes();
-    }
-
-    // Refresh trailer if relevant setting changed
-    if (['trailerAutoplay', 'dataSaver'].includes(key)) {
-      this.detailExperience?.refreshTrailerSection();
-    }
   },
 
   shouldEmbedTrailers() {
-    const settings = this.getSettings();
-    return !settings.dataSaver;
+    return this.getViewingPreferences().shouldEmbedTrailers();
   },
 
   shouldAutoplayTrailers() {
-    const settings = this.getSettings();
-    return settings.trailerAutoplay && !settings.dataSaver;
+    return this.getViewingPreferences().shouldAutoplayTrailers();
   },
 
   toggleSettingsModal() {
@@ -1352,17 +1002,6 @@ const App = {
   initialGridBatchSize: 6,
   // Even, so the two-column mobile shelf never ends on a lone card.
   initialGridBatchSizeMobile: 4,
-  gridSortedCache: null,
-  gridSortedKey: '',
-  gridSortedSource: null,
-  gridSortedIsPartial: false,
-  gridSortHandle: null,
-
-  // Active filters state
-  activeFilters: BrowseFiltering.getDefaultActiveFilters(),
-
-  // Filter options (populated from data)
-  filterOptions: BrowseFiltering.getDefaultFilterOptions(),
 
   /**
    * Initialize the application
@@ -1405,7 +1044,7 @@ const App = {
         }
       }
 
-      this.setupFullCatalogInteractionTriggers();
+      this.getCatalogRuntime().setupInteractionTriggers();
       this.getRuntimeCapabilities().queueIdleTask(() => this.setupHealthMonitoring(), { timeout: 2000 });
       this.getRuntimeCapabilities().queueIdleTask(() => this.setupIntelligentPrefetching(), { timeout: 2000 });
       this.initSeo();
@@ -1434,7 +1073,7 @@ const App = {
    * Update sort dropdown options
    */
   updateSortOptions() {
-    const options = Recommendations.getSortOptions();
+    const options = this.getBrowseView().getSortOptions();
 
     if (!options.some(option => option.value === this.currentSort)) {
       this.currentSort = options[0]?.value || 'taste';
@@ -1497,53 +1136,11 @@ const App = {
     this.preloadHintsAdded = true;
   },
 
-  preloadFullCatalog() {
-    if (this.fullCatalogPreloadPromise || this.isCatalogFull()) return;
-    if (!this.shouldPrefetchFullCatalog()) return;
-    this.fullCatalogPreloadPromise = (async () => {
-      await new Promise(resolve => {
-        this.getRuntimeCapabilities().queueIdleTask(resolve, { timeout: 2000 });
-      });
-      await this.getCatalogRuntime().loadFullCatalog();
-    })()
-      .catch(() => null)
-      .finally(() => {
-        this.fullCatalogPreloadPromise = null;
-      });
-  },
-
-  scheduleFullCatalogLoad() {
-    const catalogRuntime = this.getCatalogRuntime();
-    if (catalogRuntime.getScheduledFullLoadHandle() || catalogRuntime.isFullLoaded()) return;
-    if (typeof window === 'undefined') {
-      catalogRuntime.loadFullCatalog();
-      return;
-    }
-    const delayMs = this.shouldPrefetchFullCatalog() ? 0 : 8000;
-    const schedule = () => {
-      catalogRuntime.setScheduledFullLoadHandle(this.getRuntimeCapabilities().queueIdleTask(() => {
-        catalogRuntime.setScheduledFullLoadHandle(null);
-        catalogRuntime.loadFullCatalog();
-      }, { timeout: 2000 }));
-    };
-
-    if (delayMs > 0) {
-      catalogRuntime.setScheduledFullLoadHandle(window.setTimeout(schedule, delayMs));
-      return;
-    }
-    schedule();
-  },
-
   // One invalidation policy for every catalog change. A replacement drops every derived
   // view; an enrichment drops the sort order and the enriched titles' detail views. Cached
   // grid cards stay attached because getGridCardElement refreshes a reused card in place.
   handleCatalogChange({ reason, ids = [] } = {}) {
-    this.gridSortedCache = null;
-    this.gridSortedKey = '';
-    this.gridSortedSource = null;
-    this.gridSortedIsPartial = false;
-    if (this.gridSortHandle) this.getRuntimeCapabilities().cancelIdleTask(this.gridSortHandle);
-    this.gridSortHandle = null;
+    this.getBrowseView().invalidateSortCache();
     if (reason === 'enriched') {
       ids.forEach((id) => this.detailExperience?.invalidate(id));
       this.refreshWatchlistSnapshotsFromCatalog({ persist: true });
@@ -1571,7 +1168,6 @@ const App = {
 
     this.scoreProfile = state.scoreProfile;
     this.animeData = state.animeData;
-    this.getCatalogRuntime().markFullLoaded(state.isFullDataLoaded);
     if (typeof document !== 'undefined') {
       document.documentElement.dataset.catalogStatus = state.catalogStatus;
       document.documentElement.dataset.catalogReady = String(state.catalogReady);
@@ -1580,7 +1176,10 @@ const App = {
     this.markCatalogFresh();
     if (state.activeFilters) this.activeFilters = state.activeFilters;
 
-    await this.ensureStats();
+    const hydrated = await CatalogPayload.hydrateStats(this.animeData, this.scoreProfile, {
+      logger: this.getLogger()
+    });
+    this.scoreProfile = hydrated.scoreProfile;
     this.refreshWatchlistSnapshotsFromCatalog(intent.refreshWatchlistSnapshots);
     this.refreshTasteProfileEvidence();
     this.scheduleAiringDashboardRender(intent.scheduleAiringDashboard);
@@ -1719,7 +1318,7 @@ const App = {
 
     this.healthMonitorUnsubscribe = HealthMonitor.subscribe((event, data) => {
       if (event === 'connectivity' && data?.online && HealthMonitor.isDataStale?.('catalog')) {
-        this.setupFullCatalogInteractionTriggers();
+        this.getCatalogRuntime().setupInteractionTriggers();
       }
       this.renderHealthIndicator();
     });
@@ -1774,148 +1373,6 @@ const App = {
     if (!existing) {
       document.body.appendChild(indicator);
     }
-  },
-
-  async ensureStats() {
-    if (!Array.isArray(this.animeData) || this.animeData.length === 0) return;
-    let needsStats = false;
-    let needsColorIndex = false;
-
-    for (let i = 0; i < this.animeData.length; i += 1) {
-      const anime = this.animeData[i];
-      if (!anime?.stats) needsStats = true;
-      if (!Number.isFinite(anime?.colorIndex)) needsColorIndex = true;
-      if (needsStats && needsColorIndex) break;
-    }
-
-    if (!needsStats) {
-      if (!needsColorIndex) return;
-      this.animeData.forEach((anime, index) => {
-        if (!Number.isFinite(anime.colorIndex)) {
-          anime.colorIndex = index;
-        }
-      });
-      return;
-    }
-
-    let Stats = null;
-    try {
-      Stats = await this.loadStatsModule();
-    } catch (error) {
-      const logger = this.getLogger();
-      if (logger?.error) {
-        logger.error('[ensureStats] Failed to load stats module', { error });
-      } else {
-        console.error('[ensureStats] Failed to load stats module:', error);
-      }
-      return;
-    }
-    // A payload profile without the strength quantile table (older payloads) gets one built from
-    // this catalog, so locally calculated strengths stay catalog percentiles like stored ones.
-    const payloadProfile = CatalogPayload.isValidScoreProfile(this.scoreProfile) ? this.scoreProfile : null;
-    const scoreProfile = !payloadProfile
-      ? Stats.buildScoreProfile(this.animeData)
-      : Stats.isValidStrengthQuantiles(payloadProfile.strengthQuantiles)
-        ? payloadProfile
-        : Stats.withStrengthQuantiles(Stats.resolveScoreProfile(payloadProfile), this.animeData);
-
-    this.scoreProfile = scoreProfile;
-
-    this.animeData.forEach((anime, index) => {
-      if (!anime.stats) {
-        anime.stats = Stats.calculateAllStats(anime, scoreProfile);
-      }
-      if (!Number.isFinite(anime.colorIndex)) {
-        anime.colorIndex = index;
-      }
-    });
-  },
-
-  /**
-   * Load embedded data only when fetch fails (keeps initial load light).
-   */
-  async loadEmbeddedData() {
-    if (typeof ANIME_DATA !== 'undefined') {
-      const validation = CatalogPayload.validateAnimeData(ANIME_DATA.anime);
-      if (validation.isValid) {
-        this.animeData = CatalogPayload.normalizeAnimeData(ANIME_DATA.anime || []);
-        return true;
-      }
-      console.warn('[loadEmbeddedData] Existing embedded data invalid:', validation.errors);
-    }
-
-    try {
-      await this.loadEmbeddedDataScript();
-    } catch (error) {
-      const logger = this.getLogger();
-      if (logger?.error) {
-        logger.error('[loadEmbeddedData] Failed to load embedded data script', { error });
-      } else {
-        console.error('[loadEmbeddedData] Failed to load embedded data script:', error);
-      }
-      return false;
-    }
-
-    if (typeof ANIME_DATA === 'undefined') {
-      const logger = this.getLogger();
-      if (logger?.error) {
-        logger.error('[loadEmbeddedData] ANIME_DATA not defined after script load');
-      } else {
-        console.error('[loadEmbeddedData] ANIME_DATA not defined after script load');
-      }
-      return false;
-    }
-
-    const validation = CatalogPayload.validateAnimeData(ANIME_DATA.anime);
-    if (!validation.isValid) {
-      const logger = this.getLogger();
-      if (logger?.error) {
-        logger.error('[loadEmbeddedData] Embedded data validation failed', { errors: validation.errors });
-      } else {
-        console.error('[loadEmbeddedData] Embedded data validation failed:', validation.errors);
-      }
-      return false;
-    }
-
-    this.animeData = CatalogPayload.normalizeAnimeData(ANIME_DATA.anime || []);
-    return true;
-  },
-
-  loadEmbeddedDataScript() {
-    if (this.embeddedDataPromise) {
-      return this.embeddedDataPromise;
-    }
-
-    this.embeddedDataPromise = new Promise((resolve, reject) => {
-      const timeoutMs = 10000;
-      const script = document.createElement('script');
-      setScriptSource(script, this.getAssetPath('js/data.js'));
-      script.async = true;
-      const timeoutId = setTimeout(() => {
-        cleanup();
-        reject(new Error('Embedded data script load timed out'));
-      }, timeoutMs);
-      const cleanup = () => {
-        clearTimeout(timeoutId);
-        script.onload = null;
-        script.onerror = null;
-      };
-      script.onload = () => {
-        cleanup();
-        resolve();
-      };
-      script.onerror = () => {
-        cleanup();
-        reject(new Error('Failed to load embedded anime data'));
-      };
-      document.head.appendChild(script);
-    });
-
-    return this.embeddedDataPromise
-      .catch((error) => {
-        this.embeddedDataPromise = null;
-        throw error;
-      });
   },
 
   findSearchMatches(query) {
@@ -2014,7 +1471,7 @@ const App = {
    * Extract unique filter options from data
    */
   extractFilterOptions() {
-    this.filterOptions = BrowseFiltering.extractFilterOptions(this.animeData);
+    this.getBrowseView().extractOptionsFromCurrent();
   },
 
   /**
@@ -2374,20 +1831,14 @@ const App = {
   },
 
   getAnimeIdFromUrl() {
-    try {
-      const url = new URL(window.location.href);
-      const animeId = url.searchParams.get('anime');
-      return animeId ? animeId.trim() : '';
-    } catch (error) {
-      return '';
-    }
+    return this.getDetailExperience().getAnimeIdFromUrl();
   },
 
   getBaseUrl(sourceUrl) {
     try {
       const url = new URL(sourceUrl || window.location.href);
       url.searchParams.delete('anime');
-      Object.values(BrowseFiltering.filterParamMap).forEach(param => url.searchParams.delete(param));
+      BrowseFiltering.stripBrowseParamsFromUrl(url);
       return this.buildCanonicalUrl(url.toString());
     } catch (error) {
       return '';
@@ -2415,42 +1866,7 @@ const App = {
   },
 
   buildUrlForAnime(animeId) {
-    try {
-      const url = new URL(this.basePageUrl || window.location.href);
-      this.normalizeHomePath(url);
-      if (animeId) {
-        url.searchParams.set('anime', animeId);
-      } else {
-        url.searchParams.delete('anime');
-      }
-      return url.toString();
-    } catch (error) {
-      return '';
-    }
-  },
-
-  updateUrlForAnime(animeId, { replace = false } = {}) {
-    try {
-      const url = new URL(window.location.href);
-      const currentAnimeId = url.searchParams.get('anime');
-      this.normalizeHomePath(url);
-
-      if (animeId) {
-        if (currentAnimeId === animeId && !replace) return url.toString();
-        url.searchParams.set('anime', animeId);
-      } else {
-        if (!currentAnimeId && !replace) return url.toString();
-        url.searchParams.delete('anime');
-      }
-
-      const newUrl = url.toString();
-      const method = replace ? 'replaceState' : 'pushState';
-      window.history[method]({ animeId: animeId || null }, '', newUrl);
-      this.setCanonicalUrl(this.buildCanonicalUrl(newUrl));
-      return newUrl;
-    } catch (error) {
-      return '';
-    }
+    return this.getDetailExperience().buildUrlForAnime(animeId);
   },
 
   /**
@@ -2460,26 +1876,13 @@ const App = {
     const dropdown = document.getElementById('header-search-dropdown');
     const input = document.getElementById('header-search');
     if (!dropdown || !input) return;
-    const searchDims = this.getImageProxyRuntime().getDimensions('search');
-    const searchDimAttrs = searchDims ? `width="${searchDims.width}" height="${searchDims.height}"` : '';
 
-    const trimmedQuery = String(query || '').trim();
-    const previousQuery = this.headerSearchState.query;
-    this.headerSearchState.query = trimmedQuery;
-
-    if (trimmedQuery.length < 2) {
+    const searchState = this.getBrowseView().updateHeaderSearch(query, { preserveActive });
+    if (searchState.tooShort) {
       this.resetHeaderSearch({ clearInput: false });
       return;
     }
-
-    const matches = this.findSearchMatches(trimmedQuery);
-    this.headerSearchState.results = matches;
-
-    if (!preserveActive || trimmedQuery !== previousQuery) {
-      this.headerSearchState.activeIndex = -1;
-    } else if (this.headerSearchState.activeIndex >= matches.length) {
-      this.headerSearchState.activeIndex = -1;
-    }
+    const { matches } = searchState;
 
     if (matches.length === 0) {
       setHTML(dropdown, `
@@ -2508,10 +1911,9 @@ const App = {
         : '';
       const safeId = this.escapeAttr(anime.id);
       const safeTitle = this.escapeHtml(anime.title);
-      const { src: searchSrc, fallback: searchFallback } = this.buildImageSrcset(anime.cover, { sizeKey: 'search' });
-      const safeCover = this.escapeAttr(searchSrc || this.sanitizeImageUrl(anime.cover));
-      const searchFallbackAttrs = this.getImageFallbackAttrs({
-        fallbackSrc: searchFallback,
+      const searchImageAttrs = this.getImageProxyRuntime().buildImageAttributes({
+        coverUrl: anime.cover,
+        sizeKey: 'search',
         placeholder: IMAGE_PLACEHOLDER
       });
       const safeYear = this.escapeHtml(anime.year ?? 'Unknown');
@@ -2519,7 +1921,7 @@ const App = {
       const isActive = index === this.headerSearchState.activeIndex;
       return `
       <div class="search-result-item ${isActive ? 'is-active' : ''}" role="option" aria-selected="${isActive ? 'true' : 'false'}" id="search-result-${index}" data-result-index="${index}" data-action="open-anime" data-anime-id="${safeId}">
-        <img src="${safeCover}" alt="${safeTitle}" class="search-result-cover" ${searchDimAttrs} ${searchFallbackAttrs}>
+        <img ${searchImageAttrs} alt="${safeTitle}" class="search-result-cover">
         <div class="search-result-info">
           <div class="search-result-title">${safeTitle}</div>
           ${altTitleMarkup}
@@ -2803,8 +2205,7 @@ const App = {
    * Toggle a filter on/off
    */
   toggleFilter(type, value) {
-    const transition = BrowseFiltering.toggleFilterValue(this.activeFilters, type, value);
-    this.activeFilters = transition.activeFilters;
+    const transition = this.getBrowseView().toggleFacet(type, value);
     const ariaLabel = `${transition.isActive ? 'Remove' : 'Add'} ${transition.value} filter`;
 
     // Update pill state in modal
@@ -2834,7 +2235,7 @@ const App = {
    * @returns {number} Active filter count
    */
   getActiveFilterCount() {
-    return BrowseFiltering.getActiveFilterCount(this.activeFilters);
+    return this.getBrowseView().getActiveFilterCount();
   },
 
   /**
@@ -2953,7 +2354,7 @@ const App = {
    * Clear all active filters
    */
   clearAllFilters() {
-    this.activeFilters = BrowseFiltering.getDefaultActiveFilters();
+    this.getBrowseView().clearFilters();
 
     // Update all pills and quick chips
     document.querySelectorAll('.filter-pill.active, .quick-chip.active').forEach(el => {
@@ -2967,14 +2368,7 @@ const App = {
    * Apply all active filters to data
    */
   applyFilters({ syncUrl = true, replaceUrl = false, updateMeta = true } = {}) {
-    const searchQuery = this.getCatalogSearchQuery();
-    const result = BrowseFiltering.applyFilters({
-      animeData: this.animeData,
-      activeFilters: this.activeFilters,
-      searchQuery
-    });
-    this.lastAppliedSearchQuery = result.lastAppliedSearchQuery;
-    this.filteredData = result.filteredData;
+    this.getBrowseView().apply();
 
     // Reset pagination when filters change
     this.resetGridPagination();
@@ -3156,14 +2550,7 @@ const App = {
    * Apply seasonal filter
    */
   applySeasonalFilter(seasonYear) {
-    // Toggle the filter
-    const currentValues = Array.isArray(this.activeFilters.seasonYear)
-      ? this.activeFilters.seasonYear
-      : [];
-    const index = currentValues.indexOf(seasonYear);
-    const nextValues = index > -1 ? currentValues.filter(item => item !== seasonYear) : [seasonYear];
-    this.activeFilters = { ...this.activeFilters, seasonYear: nextValues };
-
+    this.getBrowseView().toggleSeasonYear(seasonYear);
     this.applyFilters();
     this.renderSeasonalFilters();
   },
@@ -3177,10 +2564,6 @@ const App = {
     const seedContainer = document.getElementById('byw-seed');
 
     if (!section || !grid || !seedContainer) return;
-    const seedDims = this.getImageProxyRuntime().getDimensions('seed');
-    const seedDimAttrs = seedDims ? `width="${seedDims.width}" height="${seedDims.height}"` : '';
-    const recDims = this.getImageProxyRuntime().getDimensions('recommendation');
-    const recDimAttrs = recDims ? `width="${recDims.width}" height="${recDims.height}"` : '';
 
     const watchedIds = this.getWatchlistLifecycle().getIds({ statuses: ['watching', 'completed'] });
     const seedIds = watchedIds.length > 0
@@ -3203,18 +2586,17 @@ const App = {
 
     // Render seed info
     if (basedOn) {
-      const { src, srcset, sizes, fallback } = this.buildImageSrcset(basedOn.cover, { sizeKey: 'seed' });
-      const safeCover = this.escapeAttr(src || this.sanitizeImageUrl(basedOn.cover));
-      const srcsetAttr = srcset ? `srcset="${this.escapeAttr(srcset)}"` : '';
-      const sizesAttr = sizes ? `sizes="${this.escapeAttr(sizes)}"` : '';
-      const seedFallbackAttrs = this.getImageFallbackAttrs({
-        fallbackSrc: fallback,
-        placeholder: IMAGE_PLACEHOLDER
+      const seedImageAttrs = this.getImageProxyRuntime().buildImageAttributes({
+        coverUrl: basedOn.cover,
+        sizeKey: 'seed',
+        placeholder: IMAGE_PLACEHOLDER,
+        index: 0,
+        eagerCount: 1,
+        priorityCount: 0,
+        includeLoading: true
       });
-      const seedLoadAttrs = this.getImageLoadingAttrs(0, { eagerCount: 1, priorityCount: 0 });
-      const seedPriorityAttr = seedLoadAttrs.fetchpriority ? `fetchpriority="${seedLoadAttrs.fetchpriority}"` : '';
       setHTML(seedContainer, `
-        <img src="${safeCover}" ${srcsetAttr} ${sizesAttr} alt="" class="byw-seed-cover" ${seedDimAttrs} loading="${seedLoadAttrs.loading}" decoding="${seedLoadAttrs.decoding}" ${seedPriorityAttr} ${seedFallbackAttrs}>
+        <img ${seedImageAttrs} alt="" class="byw-seed-cover">
         <span class="byw-seed-title">${this.escapeHtml(basedOn.title)}</span>
       `);
     }
@@ -3229,20 +2611,19 @@ const App = {
       const labelYear = anime.year ? `, ${anime.year}` : '';
       const cardLabel = this.escapeAttr(`View details for ${labelTitle}${labelYear}`);
 
-      const { src, srcset, sizes, fallback } = this.buildImageSrcset(anime.cover, { sizeKey: 'recommendation' });
-      const safeCover = this.escapeAttr(src || this.sanitizeImageUrl(anime.cover));
-      const srcsetAttr = srcset ? `srcset="${this.escapeAttr(srcset)}"` : '';
-      const sizesAttr = sizes ? `sizes="${this.escapeAttr(sizes)}"` : '';
-      const recFallbackAttrs = this.getImageFallbackAttrs({
-        fallbackSrc: fallback,
-        placeholder: IMAGE_PLACEHOLDER
+      const recImageAttrs = this.getImageProxyRuntime().buildImageAttributes({
+        coverUrl: anime.cover,
+        sizeKey: 'recommendation',
+        placeholder: IMAGE_PLACEHOLDER,
+        index,
+        eagerCount: 1,
+        priorityCount: 0,
+        includeLoading: true
       });
-      const loadAttrs = this.getImageLoadingAttrs(index, { eagerCount: 1, priorityCount: 0 });
-      const fetchPriorityAttr = loadAttrs.fetchpriority ? `fetchpriority="${loadAttrs.fetchpriority}"` : '';
       return `
         <div class="recommendation-card" data-action="open-anime" data-anime-id="${this.escapeAttr(anime.id)}" role="button" tabindex="0" aria-label="${cardLabel}">
           <div class="recommendation-media">
-            <img src="${safeCover}" ${srcsetAttr} ${sizesAttr} alt="${this.escapeHtml(anime.title)}" class="recommendation-cover" ${recDimAttrs} loading="${loadAttrs.loading}" decoding="${loadAttrs.decoding}" ${fetchPriorityAttr} ${recFallbackAttrs}>
+            <img ${recImageAttrs} alt="${this.escapeHtml(anime.title)}" class="recommendation-cover">
           </div>
           <div class="recommendation-info">
             <div class="recommendation-title">${this.escapeHtml(anime.title)}</div>
@@ -3261,70 +2642,11 @@ const App = {
    * Get cached sorted data for the grid
    */
   getSortedGridData({ requiredCount } = {}) {
-    const source = this.filteredData;
-    const sortKey = this.currentSort;
-
-    if (this.gridSortedCache &&
-      this.gridSortedKey === sortKey &&
-      this.gridSortedSource === source) {
-      if (this.gridSortedIsPartial && Number.isFinite(requiredCount) && this.gridSortedCache.length < requiredCount) {
-        return this.ensureFullGridSort();
-      }
-      return this.gridSortedCache;
-    }
-
-    const wantsPartial = Number.isFinite(requiredCount) && requiredCount > 0;
-    if (wantsPartial) {
-      const top = this.selectTopAnimeByMetric(source, sortKey, requiredCount);
-      this.gridSortedCache = top;
-      this.gridSortedKey = sortKey;
-      this.gridSortedSource = source;
-      this.gridSortedIsPartial = true;
-      this.scheduleFullGridSort();
-      return top;
-    }
-
-    const sorted = this.sortAnimeByMetric(source, sortKey);
-    this.gridSortedCache = sorted;
-    this.gridSortedKey = sortKey;
-    this.gridSortedSource = source;
-    this.gridSortedIsPartial = false;
-    return sorted;
-  },
-
-  scheduleFullGridSort() {
-    if (this.gridSortHandle) return;
-    const sortKey = this.currentSort;
-    const source = this.filteredData;
-    this.gridSortHandle = this.getRuntimeCapabilities().queueIdleTask(() => {
-      this.gridSortHandle = null;
-      if (this.gridSortedKey !== sortKey || this.gridSortedSource !== source) return;
-      const sorted = this.sortAnimeByMetric(source, sortKey);
-      this.gridSortedCache = sorted;
-      this.gridSortedIsPartial = false;
-    }, { timeout: 2000 });
+    return this.getBrowseView().getSortedData({ requiredCount });
   },
 
   ensureFullGridSort() {
-    if (!this.gridSortedIsPartial) {
-      return this.gridSortedCache || [];
-    }
-    if (this.gridSortHandle) {
-      this.getRuntimeCapabilities().cancelIdleTask(this.gridSortHandle);
-      this.gridSortHandle = null;
-    }
-    const sortKey = this.currentSort;
-    const source = this.filteredData;
-    const sorted = this.sortAnimeByMetric(source, sortKey);
-    this.gridSortedCache = sorted;
-    this.gridSortedKey = sortKey;
-    this.gridSortedSource = source;
-    this.gridSortedIsPartial = false;
-    return sorted;
-  },
-
-  getImageLoadingAttrs(index = 0, { eagerCount = this.eagerImageCount, priorityCount = this.highPriorityImageCount } = {}) {
-    return this.getImageProxyRuntime().getLoading(index, { eagerCount, priorityCount });
+    return this.getBrowseView().ensureFullSort();
   },
 
   initCardTemplate() {
@@ -3389,61 +2711,16 @@ const App = {
     card.setAttribute('tabindex', '0');
     card.setAttribute('aria-label', cardLabel);
 
-    const { src, srcset, sizes, fallback } = this.buildImageSrcset(anime.cover, { sizeKey: 'card' });
-    const coverUrl = src || this.sanitizeImageUrl(anime.cover);
-    const fallbackSources = this.getImageFallbackSources({
-      fallbackSrc: fallback,
-      placeholder: IMAGE_PLACEHOLDER
-    });
-
     const img = card.querySelector('.card-cover');
-    const cardDims = this.getImageProxyRuntime().getDimensions('card');
-    if (img) {
-      if (coverUrl) {
-        img.src = coverUrl;
-      } else {
-        img.removeAttribute('src');
-      }
-      if (cardDims) {
-        img.setAttribute('width', cardDims.width);
-        img.setAttribute('height', cardDims.height);
-      } else {
-        img.removeAttribute('width');
-        img.removeAttribute('height');
-      }
-      if (srcset) {
-        img.setAttribute('srcset', srcset);
-      } else {
-        img.removeAttribute('srcset');
-      }
-      if (sizes) {
-        img.setAttribute('sizes', sizes);
-      } else {
-        img.removeAttribute('sizes');
-      }
-      img.alt = anime.title || '';
-      const loadAttrs = this.getImageLoadingAttrs(index);
-      img.setAttribute('loading', loadAttrs.loading);
-      img.setAttribute('decoding', loadAttrs.decoding);
-      if (loadAttrs.fetchpriority) {
-        img.setAttribute('fetchpriority', loadAttrs.fetchpriority);
-      } else {
-        img.removeAttribute('fetchpriority');
-      }
-      if (fallbackSources.primary) {
-        img.dataset.fallbackSrc = fallbackSources.primary;
-      } else {
-        delete img.dataset.fallbackSrc;
-      }
-      if (fallbackSources.secondary) {
-        img.dataset.fallbackSecondary = fallbackSources.secondary;
-      } else {
-        delete img.dataset.fallbackSecondary;
-      }
-      if (img.dataset.fallbackApplied) {
-        delete img.dataset.fallbackApplied;
-      }
-    }
+    this.getImageProxyRuntime().applyImageToElement(img, {
+      coverUrl: anime.cover,
+      sizeKey: 'card',
+      placeholder: IMAGE_PLACEHOLDER,
+      alt: anime.title || '',
+      index,
+      eagerCount: this.eagerImageCount,
+      priorityCount: this.highPriorityImageCount
+    });
 
     const titleEl = card.querySelector('.card-title');
     if (titleEl) {
@@ -3656,7 +2933,7 @@ const App = {
             <button class="btn btn-outline btn-sm" type="button" data-action="restore-personal-data">Restore backup</button>
             <input class="visually-hidden" id="personal-data-restore" type="file" aria-label="Rekonime JSON backup" accept="application/json" data-action="personal-data-file">
           </div>
-          <p class="settings-description" data-backup-status>No backup export recorded in this browser.</p>
+          <p class="settings-description" data-backup-status>${this.escapeHtml(this.getViewingPreferences().getBackupStatusLabel())}</p>
           <p class="settings-description">Restore replaces the saved data included in your backup. MAL import merges progress separately.</p>
           <p class="settings-description">${this.escapeHtml(tasteProfile.hiddenCount)} hidden recommendation ${tasteProfile.hiddenCount === 1 ? 'title' : 'titles'}.</p>
         </div>
@@ -3843,8 +3120,6 @@ const App = {
     this.renderChosenTitle(container, model.chosen);
     container.classList.remove('is-loading');
     container.removeAttribute('aria-busy');
-    const recDims = this.getImageProxyRuntime().getDimensions('recommendation');
-    const recDimAttrs = recDims ? `width="${recDims.width}" height="${recDims.height}"` : '';
 
     const recommendations = model.items;
     const moreButton = document.getElementById('more-recommendations');
@@ -3898,22 +3173,21 @@ const App = {
       const lessTheme = !lessGenre && Array.isArray(anime.themes) && anime.themes[0] ? anime.themes[0] : '';
       const lessLabel = lessGenre || lessTheme;
 
-      const { src: recSrc, srcset: recSrcset, sizes: recSizes, fallback: recFallback } = this.buildImageSrcset(anime.cover, { sizeKey: 'recommendation' });
-      const safeRecCover = this.escapeAttr(recSrc || this.sanitizeImageUrl(anime.cover));
-      const recSrcsetAttr = recSrcset ? `srcset="${this.escapeAttr(recSrcset)}"` : '';
-      const recSizesAttr = recSizes ? `sizes="${this.escapeAttr(recSizes)}"` : '';
-      const recFallbackAttrs = this.getImageFallbackAttrs({
-        fallbackSrc: recFallback,
-        placeholder: IMAGE_PLACEHOLDER
-      });
       // Phones stack the picks, so only the first cover is on screen at load.
-      const loadAttrs = this.getImageLoadingAttrs(index, { eagerCount: this.isMobileViewport() ? 1 : 2, priorityCount: 1 });
-      const fetchPriorityAttr = loadAttrs.fetchpriority ? `fetchpriority="${loadAttrs.fetchpriority}"` : '';
+      const recImageAttrs = this.getImageProxyRuntime().buildImageAttributes({
+        coverUrl: anime.cover,
+        sizeKey: 'recommendation',
+        placeholder: IMAGE_PLACEHOLDER,
+        index,
+        eagerCount: this.isMobileViewport() ? 1 : 2,
+        priorityCount: 1,
+        includeLoading: true
+      });
       return `
         <div class="recommendation-card" data-action="open-anime" data-anime-id="${safeId}" role="group" tabindex="-1" aria-label="${safeTitle}">
           <div class="recommendation-media">
             ${badgeMarkup}
-            <img src="${safeRecCover}" ${recSrcsetAttr} ${recSizesAttr} alt="${safeTitle}" class="recommendation-cover" ${recDimAttrs} loading="${loadAttrs.loading}" decoding="${loadAttrs.decoding}" ${fetchPriorityAttr} ${recFallbackAttrs}>
+            <img ${recImageAttrs} alt="${safeTitle}" class="recommendation-cover">
           </div>
           <div class="recommendation-info">
             <button class="recommendation-title" type="button" data-action="open-anime" data-anime-id="${safeId}" aria-label="${cardLabel}">${safeTitle}</button>
@@ -4133,15 +3407,8 @@ const App = {
   resetGridPagination() {
     this.gridCurrentPage = 1;
     this.gridRenderedCount = 0;
-    this.gridSortedCache = null;
-    this.gridSortedKey = '';
-    this.gridSortedSource = null;
-    this.gridSortedIsPartial = false;
     this.gridInitialBatchRendered = false;
-    if (this.gridSortHandle) {
-      this.getRuntimeCapabilities().cancelIdleTask(this.gridSortHandle);
-      this.gridSortHandle = null;
-    }
+    this.getBrowseView().invalidateSortCache();
     if (this.gridDeferredRenderHandle) {
       this.getRuntimeCapabilities().cancelIdleTask(this.gridDeferredRenderHandle);
       this.gridDeferredRenderHandle = null;
@@ -4152,65 +3419,16 @@ const App = {
     }
   },
 
-  /**
-   * Sort anime list by metric (descending)
-   * @param {Array} animeList - Array of anime
-   * @param {string} metricKey - Sort metric key
-   * @returns {Array} Sorted array
-   */
   sortAnimeByMetric(animeList, metricKey) {
-    if (metricKey === 'taste') {
-      // A stable sort keeps catalog order among equal taste and retention scores.
-      const retention = (anime) => (Number.isFinite(anime.stats?.retentionScore) ? anime.stats.retentionScore : null);
-      return this.getTasteProfileStore().scoreForTaste(animeList)
-        .sort((a, b) => b.tasteScore - a.tasteScore || this.compareRankValues(retention(a.anime), retention(b.anime)))
-        .map(entry => entry.anime);
-    }
-    const getValue = this.getRankValueGetter(metricKey);
-    return [...animeList].sort((a, b) => this.compareRankValues(getValue(a), getValue(b)));
-  },
-
-  // Ranked views list titles without the ranked score after every scored title,
-  // including scored titles whose value is genuinely 0.
-  getRankValueGetter(metricKey) {
-    return metricKey === 'satisfaction'
-      ? (anime) => (Number.isFinite(anime?.communityScore) ? anime.communityScore : null)
-      : (anime) => (Number.isFinite(anime?.stats?.retentionScore) ? anime.stats.retentionScore : null);
-  },
-
-  compareRankValues(aValue, bValue) {
-    if (aValue === null || bValue === null) return (aValue === null ? 1 : 0) - (bValue === null ? 1 : 0);
-    return bValue - aValue;
+    return BrowseFiltering.sortAnimeByMetric(animeList, metricKey, {
+      scoreForTaste: (list) => this.getTasteProfileStore().scoreForTaste(list)
+    });
   },
 
   selectTopAnimeByMetric(animeList, metricKey, limit) {
-    if (!Array.isArray(animeList) || animeList.length === 0) return [];
-    const maxItems = Math.max(1, limit || 1);
-    if (metricKey === 'taste') return this.sortAnimeByMetric(animeList, metricKey).slice(0, maxItems);
-    const getValue = this.getRankValueGetter(metricKey);
-    const byValue = (a, b) => this.compareRankValues(a.value, b.value);
-    const top = [];
-
-    for (let i = 0; i < animeList.length; i += 1) {
-      const anime = animeList[i];
-      const value = getValue(anime);
-
-      if (top.length < maxItems) {
-        top.push({ anime, value });
-        if (top.length === maxItems) {
-          top.sort(byValue);
-        }
-        continue;
-      }
-
-      if (this.compareRankValues(value, top[top.length - 1].value) >= 0) continue;
-      top[top.length - 1] = { anime, value };
-      top.sort(byValue);
-    }
-
-    // Fewer titles than the limit never reached the sort above.
-    if (top.length < maxItems) top.sort(byValue);
-    return top.map(entry => entry.anime);
+    return BrowseFiltering.selectTopAnimeByMetric(animeList, metricKey, limit, {
+      scoreForTaste: (list) => this.getTasteProfileStore().scoreForTaste(list)
+    });
   },
 
   /**
@@ -4325,31 +3543,6 @@ const App = {
         initialFocusSelector: '#close-metric-help'
       });
     }
-  },
-
-  buildImageProxyUrl(coverUrl, { width, height } = {}) {
-    return this.getImageProxyRuntime().resolveImage({ coverUrl, width, height }).optimized;
-  },
-
-  getImageFallbackSources({ fallbackSrc, placeholder }) {
-    return this.getImageProxyRuntime().getFallbacks({ fallbackSrc, placeholder });
-  },
-
-  getImageFallbackAttrs({ fallbackSrc, placeholder }) {
-    const { primary, secondary } = this.getImageFallbackSources({ fallbackSrc, placeholder });
-    if (!primary) return '';
-    const safePrimary = this.escapeAttr(primary);
-    const safeSecondary = secondary ? ` data-fallback-secondary="${this.escapeAttr(secondary)}"` : '';
-    return `data-fallback-src="${safePrimary}"${safeSecondary}`;
-  },
-
-  /**
-   * Build responsive image srcset for MyAnimeList CDN images
-   * Note: MAL CDN doesn't reliably support size variants, so we proxy for WebP when enabled.
-   * Returns srcset string, sizes attribute, and fallback (original URL when proxied).
-   */
-  buildImageSrcset(coverUrl, { sizeKey = 'card', preferOptimized } = {}) {
-    return this.getImageProxyRuntime().resolveImage({ coverUrl, sizeKey, preferOptimized });
   }
 };
 

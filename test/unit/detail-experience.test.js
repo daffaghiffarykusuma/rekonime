@@ -6,68 +6,48 @@ import { setupDom } from '../helpers/dom.js';
 
 const createAppHarness = (overrides = {}, dependencyOverrides = {}) => {
   const calls = [];
-  const app = {
-    animeData: [],
-    isFullDataLoaded: false,
-    getPerformanceNow: () => 100,
-    emitAppEvent: (...args) => calls.push(['emitAppEvent', ...args]),
-    getAnimeIdFromUrl: () => '',
-    shouldEmbedTrailers: () => true,
-    shouldAutoplayTrailers: () => false,
-    renderSynopsis: (value) => `<p>${value}</p>`,
-    updateMetaForAnime: (...args) => calls.push(['updateMetaForAnime', ...args]),
-    updateMetaForFilters: () => calls.push(['updateMetaForFilters']),
-    getLogger: () => null,
-    getRuntimeCapabilities: () => ({
-      setModalVisibility: (...args) => calls.push(['setModalVisibility', ...args])
-    }),
-    updateUrlForAnime: (...args) => calls.push(['updateUrlForAnime', ...args]),
-    resetMetaToDefault: () => calls.push(['resetMetaToDefault']),
-    normalizeWatchlistId: (value) => String(value ?? '').trim(),
-    getWatchlistSnapshot: () => null,
-    loadAnimeDetailChunk: async () => null,
-    getSynopsisForAnime: (anime) => anime.synopsis || '',
-    sanitizeClassToken: (value) => String(value).replace(/[^a-zA-Z0-9_-]/g, ''),
-    sanitizeClassList: (...classes) => classes.filter(Boolean).join(' '),
-    buildImageSrcset: (cover) => ({ src: cover || '', srcset: '', sizes: '', fallback: '' }),
-    sanitizeImageUrl: (value) => value || '',
-    escapeAttr: (value) => String(value ?? '').replaceAll('"', '&quot;'),
-    escapeHtml: (value) => String(value ?? '')
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&#39;'),
-    getImageProxyRuntime: () => ({
-      getDimensions: () => ({ width: 150, height: 210 })
-    }),
-    getImageFallbackAttrs: () => '',
+  const state = {
+    animeData: overrides.animeData || [],
+    loadFullCatalog: overrides.loadFullCatalog || (async () => false),
+    loadAnimeDetailChunk: overrides.loadAnimeDetailChunk || (async () => null)
+  };
+  const host = {
+    getAnimeData: () => state.animeData,
+    getWatchlistSnapshot: overrides.getWatchlistSnapshot || (() => null),
     renderWatchlistControls: () => '<div class="watchlist-controls"></div>',
     updateWatchlistControls: (...args) => calls.push(['updateWatchlistControls', ...args]),
-    updatePrefetchObserving: () => calls.push(['updatePrefetchObserving']),
-    loadFullCatalog: async () => false,
-    ...overrides
+    buildImageAttributes: ({ coverUrl = '' } = {}) => `src="${coverUrl}" width="150" height="210"`,
+    shouldEmbedTrailers: () => true,
+    shouldAutoplayTrailers: () => false,
+    setModalVisibility: (...args) => calls.push(['setModalVisibility', ...args]),
+    updateMetaForAnime: (...args) => calls.push(['updateMetaForAnime', ...args]),
+    updateMetaForFilters: () => calls.push(['updateMetaForFilters']),
+    resetMetaToDefault: () => calls.push(['resetMetaToDefault']),
+    setCanonicalUrl: (...args) => calls.push(['setCanonicalUrl', ...args]),
+    emitEvent: (...args) => calls.push(['emitAppEvent', ...args]),
+    onRendered: () => calls.push(['updatePrefetchObserving']),
+    getLogger: overrides.getLogger || (() => null),
+    getPerformanceNow: () => 100
   };
   const reviewsService = {
-      fetchReviews: async (...args) => {
-        calls.push(['fetchReviews', ...args]);
-        return { description: 'Remote synopsis', positive: [], neutral: [], negative: [] };
-      },
-      renderSynopsis: (value) => `<p>${value}</p>`,
-      renderReviewsSection: (data) => `<section>${data.error ? 'Error' : 'Reviews'}</section>`,
-      initTabSwitching: () => calls.push(['initTabSwitching'])
+    fetchReviews: async (...args) => {
+      calls.push(['fetchReviews', ...args]);
+      return { description: 'Remote synopsis', positive: [], neutral: [], negative: [] };
+    },
+    renderReviewsSection: (data) => `<section>${data.error ? 'Error' : 'Reviews'}</section>`,
+    initTabSwitching: () => calls.push(['initTabSwitching'])
   };
   const dependencies = {
     cacheMaxSize: 2,
     catalogRuntime: {
-      loadFullCatalog: (...args) => app.loadFullCatalog(...args),
-      loadAnimeDetailChunk: (...args) => app.loadAnimeDetailChunk(...args)
+      loadFullCatalog: (...args) => state.loadFullCatalog(...args),
+      loadAnimeDetailChunk: (...args) => state.loadAnimeDetailChunk(...args)
     },
     loadReviewsService: async () => reviewsService,
     ...dependencyOverrides
   };
 
-  return { app, calls, detail: createDetailExperience(app, dependencies), reviewsService };
+  return { app: state, host, calls, detail: createDetailExperience(host, dependencies), reviewsService };
 };
 
 const mount = () => setupDom('<dialog id="detail-modal"><div class="modal-content"><button id="close-detail">Close</button><div id="detail-content"></div></div></dialog>');
@@ -129,28 +109,28 @@ test('retry preserves a deep-link request after catalog loading fails', async ()
   assert.equal(await detail.open('one', { deepLink: true, updateUrl: false }), false);
   assert.equal(await detail.retry(), true);
   assert.equal(attempts, 2);
-  assert.equal(calls.some(([name]) => name === 'updateUrlForAnime'), false);
+  assert.equal(window.location.search, '');
 });
 
 test('URL synchronization owns deep-link loading and close cancels catalog completion', async () => {
   mount();
+  window.history.replaceState({}, '', '/?anime=one');
   const loading = deferred();
   const entered = deferred();
   const { app, detail, calls } = createAppHarness({
-    getAnimeIdFromUrl: () => 'one',
     loadFullCatalog: () => { entered.resolve(); return loading.promise; }
   });
+  assert.equal(detail.getAnimeIdFromUrl(), 'one');
   const pending = detail.syncWithUrl({ updateUrl: false });
   await entered.promise;
-  app.getAnimeIdFromUrl = () => '';
+  window.history.replaceState({}, '', '/');
   detail.syncWithUrl({ updateUrl: false });
   app.animeData = titles;
   loading.resolve(true);
   assert.equal(await pending, false);
   assert.equal(detail.getCurrentAnimeId(), null);
   assert.equal(calls.some(([name]) => name === 'updateMetaForAnime'), false);
-  assert.equal(calls.some(([name]) => name === 'updateUrlForAnime'), false);
-  app.getAnimeIdFromUrl = () => 'one';
+  window.history.replaceState({}, '', '/?anime=one');
   assert.equal(await detail.syncWithUrl({ updateUrl: false }), true);
 });
 
@@ -284,16 +264,23 @@ test('snapshot sessions retain media ownership and close cleans up trailer playb
 
 test('missing titles and unavailable or failed reviews retain useful recovery', async () => {
   mount();
-  const { detail, calls, reviewsService, app } = createAppHarness({ animeData: [{ id: 'one', title: 'One', synopsis: 'Fallback' }], getLogger: () => ({ error() {} }) });
+  window.history.replaceState({}, '', '/?anime=missing');
+  const { detail, reviewsService, app } = createAppHarness(
+    { animeData: [{ id: 'one', title: 'One', anilistId: 'cached' }], getLogger: () => ({ error() {} }) },
+    { synopsisCache: { getJSON: (key) => (key === 'rekonime:description:cached' ? 'Cached &amp; clean' : '') } }
+  );
   await detail.open('missing');
   assert.match(document.getElementById('detail-content').textContent, /not available/);
-  assert.deepEqual(calls.find(([name]) => name === 'updateUrlForAnime'), ['updateUrlForAnime', null, { replace: true }]);
+  assert.equal(new URL(window.location.href).searchParams.get('anime'), null);
   await detail.open('one');
+  assert.equal(new URL(window.location.href).searchParams.get('anime'), 'one');
+  assert.equal(new URL(detail.buildUrlForAnime('one')).searchParams.get('anime'), 'one');
   assert.deepEqual(await detail.refreshCommunityReviews(), { status: 'unavailable' });
-  assert.match(document.getElementById('synopsis-section').textContent, /Fallback/);
+  assert.match(document.getElementById('synopsis-section').textContent, /Cached & clean/);
   app.animeData[0].malId = 1;
   reviewsService.fetchReviews = async () => { throw new Error('offline'); };
   assert.deepEqual(await detail.refreshCommunityReviews(), { status: 'failed' });
   reviewsService.fetchReviews = async () => ({ description: 'Retried' });
   assert.deepEqual(await detail.refreshCommunityReviews(), { status: 'loaded' });
+  assert.match(document.getElementById('synopsis-section').textContent, /Retried/);
 });
