@@ -27,6 +27,8 @@ const sanitizeTrailerUrl = (rawUrl: unknown) => {
   });
 };
 
+const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
 const sanitizeTrailerEmbedUrl = (rawUrl: unknown) => {
   const safeUrl = sanitizeUrl(rawUrl, {
     allowRelative: false,
@@ -38,7 +40,9 @@ const sanitizeTrailerEmbedUrl = (rawUrl: unknown) => {
 
   try {
     const parsed = new URL(safeUrl);
-    parsed.searchParams.delete('autoplay');
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (key.toLowerCase() === 'autoplay') parsed.searchParams.delete(key);
+    }
     return parsed.toString();
   } catch {
     return '';
@@ -50,16 +54,17 @@ const buildTrailerUrls = (trailer: TrailerPolicyInput | null | undefined) => {
     return { url: '', embedUrl: '' };
   }
 
-  const id = trailer.id;
+  const rawId = trailer.id !== null && trailer.id !== undefined ? String(trailer.id).trim() : '';
+  const safeId = YOUTUBE_ID_PATTERN.test(rawId) ? rawId : '';
   let url = trailer.url || '';
   let embedUrl = trailer.embedUrl || trailer.embed_url || '';
 
-  if (!url && id) {
-    url = `https://www.youtube.com/watch?v=${id}`;
+  if (!url && safeId) {
+    url = `https://www.youtube.com/watch?v=${safeId}`;
   }
 
-  if (!embedUrl && id) {
-    embedUrl = `https://www.youtube.com/embed/${id}`;
+  if (!embedUrl && safeId) {
+    embedUrl = `https://www.youtube.com/embed/${safeId}`;
   }
 
   return {

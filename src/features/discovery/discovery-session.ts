@@ -50,17 +50,19 @@ const createDiscoverySession = ({
     },
 
     dismiss({ id, title }: { id: string | number; title: string }) {
-      if (id === null || id === undefined || !String(id) || !title) return { changed: false };
+      const normalizedId = id === null || id === undefined ? '' : String(id).trim();
+      if (!normalizedId || !title) return { changed: false };
       const dismissed = getDismissed();
-      const entry = { id: String(id), title: String(title) };
+      const entry = { id: normalizedId, title: String(title) };
       if (dismissed.some(item => item.id === entry.id)) return { changed: false };
       return { changed: write({ dismissed: [...dismissed, entry], activeAt: now() }) };
     },
 
     restore(id: string | number) {
+      const normalizedId = id === null || id === undefined ? '' : String(id).trim();
       const dismissed = getDismissed();
-      if (!dismissed.some(item => item.id === String(id))) return { changed: false };
-      return { changed: write({ dismissed: dismissed.filter(item => item.id !== String(id)), activeAt: now() }) };
+      if (!normalizedId || !dismissed.some(item => item.id === normalizedId)) return { changed: false };
+      return { changed: write({ dismissed: dismissed.filter(item => item.id !== normalizedId), activeAt: now() }) };
     }
   };
 };

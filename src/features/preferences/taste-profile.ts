@@ -26,15 +26,16 @@ const normalizeId = (value) => String(value || '').trim();
 const normalizeTag = (value) => String(value || '').trim();
 
 const unique = (values = []) => {
+  if (!Array.isArray(values)) return [];
   const seen = new Set();
   const result = [];
-  values.forEach((value) => {
-    const normalized = normalizeTag(value);
+  for (let i = 0; i < values.length; i += 1) {
+    const normalized = normalizeTag(values[i]);
     const key = normalized.toLowerCase();
-    if (!normalized || seen.has(key)) return;
+    if (!normalized || seen.has(key)) continue;
     seen.add(key);
     result.push(normalized);
-  });
+  }
   return result;
 };
 
@@ -193,8 +194,8 @@ const buildTasteIndex = ({ explicit, inferred }) => {
     };
     preferred.forEach(label => add(label, bonus));
     reduced.forEach(label => add(label, -penalty));
-    positive.forEach(item => add(item.label, Math.min(item.weight, cap)));
-    negative.forEach(item => add(item.label, -Math.min(item.weight, cap)));
+    positive.forEach(item => add(item.label, Math.max(0, Math.min(item.weight, cap))));
+    negative.forEach(item => add(item.label, -Math.max(0, Math.min(item.weight, cap))));
     return result;
   };
   const reasons = labels => {
@@ -395,16 +396,19 @@ const createTasteProfileStore = ({
     return { changed: true, message: 'Taste preference undone.' };
   };
 
-  const prepareTasteCandidates = (animeList, { excludedIds = [] } = {}) => {
+  const prepareTasteCandidates = (animeList, { excludedIds = [], sort = true } = {}) => {
     const taste = indexForProfile();
     const excluded = new Set(Array.from(excludedIds, normalizeId).filter(Boolean));
-    return (Array.isArray(animeList) ? animeList : [])
-      .filter(anime => {
-        const id = normalizeId(anime?.id);
-        return !excluded.has(id) && !taste.hidden.has(id);
-      })
-      .map((anime, index) => ({ anime, index, tasteScore: scoreWithIndex(anime, taste) }))
-      .sort((left, right) => right.tasteScore - left.tasteScore || left.index - right.index);
+    const list = Array.isArray(animeList) ? animeList : [];
+    const candidates = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const anime = list[i];
+      const id = normalizeId(anime?.id);
+      if (excluded.has(id) || taste.hidden.has(id)) continue;
+      candidates.push({ anime, index: i, tasteScore: scoreWithIndex(anime, taste) });
+    }
+    if (sort) candidates.sort((left, right) => right.tasteScore - left.tasteScore || left.index - right.index);
+    return candidates;
   };
 
   // Taste scores for ordering a list in place of copying it: catalog order,
@@ -429,18 +433,24 @@ const createTasteProfileStore = ({
 
   const getTasteReason = (anime) => {
     const taste = indexForProfile();
-    const tags = [...(anime.genres || []), ...(anime.themes || [])];
     const firstMatch = reasons => {
+      if (reasons.size === 0) return undefined;
       let best;
-      for (const tag of tags) {
-        const match = reasons.get(tag.toLowerCase());
+      const genres = getTagKeys(anime?.genres);
+      for (let i = 0; i < genres.length; i += 1) {
+        const match = reasons.get(genres[i]);
+        if (match && (!best || match.rank < best.rank)) best = match;
+      }
+      const themes = getTagKeys(anime?.themes);
+      for (let i = 0; i < themes.length; i += 1) {
+        const match = reasons.get(themes[i]);
         if (match && (!best || match.rank < best.rank)) best = match;
       }
       return best?.label;
     };
     const explicitTag = firstMatch(taste.explicitReasons);
     if (explicitTag) return `Matches your preference for ${explicitTag}`;
-    if (taste.liked.has(anime.id)) return 'You asked for more like this title';
+    if (taste.liked.has(normalizeId(anime?.id))) return 'You asked for more like this title';
     const inferredTag = firstMatch(taste.inferredReasons);
     return inferredTag ? `${inferredTag}, based on your watchlist` : '';
   };

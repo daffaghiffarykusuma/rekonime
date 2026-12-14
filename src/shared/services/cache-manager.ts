@@ -34,6 +34,7 @@ const CacheManager = {
     }
     try {
       storage.setItem(key, stringValue);
+      this.memory.delete(key);
       return true;
     } catch (error) {
       if (allowMemory) this.setMemory(key, stringValue, { ttlMs });
@@ -92,6 +93,7 @@ const CacheManager = {
     } catch (error) {
       return false;
     }
+    if (typeof serialized !== 'string') return false;
 
     if (this.setRaw(key, serialized, { allowMemory })) {
       return true;
@@ -122,8 +124,8 @@ const CacheManager = {
         if (Number.isFinite(expiresAt) && expiresAt > 0 && expiresAt <= this.now()) {
           if (!allowExpired) {
             this.removeItem(key);
+            return fallback;
           }
-          return fallback;
         }
         const value = parsed.value;
         if (validate && !SchemaValidator.validate(schemaKey || key, value)) {

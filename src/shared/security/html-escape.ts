@@ -27,19 +27,19 @@ const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = Object.freeze({
   hellip: '...'
 });
 
+const safeFromCodePoint = (code: number, fallback: string): string => (
+  Number.isInteger(code) && code >= 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+    ? String.fromCodePoint(code)
+    : fallback
+);
+
 export const decodeHtmlEntities = (value: unknown): string => {
-  if (!value) return '';
+  if (value === null || value === undefined || value === '') return '';
   let decoded = String(value);
   for (let i = 0; i < 2; i += 1) {
     decoded = decoded
-      .replace(/&#x([0-9a-f]+);/gi, (match, hex: string) => {
-        const code = Number.parseInt(hex, 16);
-        return Number.isFinite(code) ? String.fromCharCode(code) : match;
-      })
-      .replace(/&#(\d+);/g, (match, num: string) => {
-        const code = Number.parseInt(num, 10);
-        return Number.isFinite(code) ? String.fromCharCode(code) : match;
-      })
+      .replace(/&#x([0-9a-f]+);/gi, (match, hex: string) => safeFromCodePoint(Number.parseInt(hex, 16), match))
+      .replace(/&#(\d+);/g, (match, num: string) => safeFromCodePoint(Number.parseInt(num, 10), match))
       .replace(/&([a-z]+);/gi, (match, name: string) => {
         const key = String(name || '').toLowerCase();
         return Object.prototype.hasOwnProperty.call(NAMED_HTML_ENTITIES, key)

@@ -45,19 +45,27 @@ const sanitizeTagList = (tags) => {
   return cleaned;
 };
 
-const normalizeSearchQuery = (value, { stripPunctuation = false, compact = false } = {}) => {
-  let normalized = String(value || '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .normalize('NFKC');
+const ASCII_ONLY = /^[\x00-\x7f]*$/;
+const PUNCT_RE = /[-_/\\:;,.!?'"(){}\[\]<>|~`@#$%^&*=+]/g;
+const SPACE_RE = /\s+/g;
 
-  if (stripPunctuation) {
-    normalized = normalized.replace(/[-_/\\:;,.!?'"(){}\[\]<>|~`@#$%^&*=+]/g, ' ');
+const normalizeSearchQuery = (value, { stripPunctuation = false, compact = false } = {}) => {
+  const raw = String(value || '');
+  if (!raw) return '';
+  let normalized = raw.toLowerCase();
+  if (!ASCII_ONLY.test(normalized)) {
+    normalized = normalized
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .normalize('NFKC');
   }
 
-  normalized = normalized.replace(/\s+/g, ' ').trim();
-  return compact ? normalized.replace(/\s+/g, '') : normalized;
+  if (stripPunctuation) {
+    normalized = normalized.replace(PUNCT_RE, ' ');
+  }
+
+  normalized = normalized.replace(SPACE_RE, ' ').trim();
+  return compact ? normalized.replace(SPACE_RE, '') : normalized;
 };
 
 const buildSearchIndex = (title, titleEnglish, titleJapanese) => {
@@ -116,27 +124,35 @@ const getDeclaredEpisodeCount = (anime) => {
 
 const getEpisodeCount = (anime) => {
   if (!anime) return 0;
-  const directCount = [
-    anime.episodeCount,
-    anime.episodesCount,
-    anime.episodes_count,
-    anime.metadata?.episodeCount,
-    anime.metadata?.episodesCount,
-    anime.metadata?.episodes_count
-  ].reduce((max, candidate) => {
+  let maxCount = 0;
+  const consider = (candidate) => {
+    if (candidate === null || candidate === undefined || candidate === '') return;
     const parsed = Number(candidate);
-    return Number.isFinite(parsed) && parsed > 0 ? Math.max(max, Math.floor(parsed)) : max;
-  }, 0);
-  const listCount = Array.isArray(anime.episodes)
-    ? anime.episodes.reduce((max, episode, index) => {
-      const parsed = Number(episode?.episode);
-      const fallback = index + 1;
-      const count = Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-      return Math.max(max, Math.floor(count));
-    }, 0)
-    : 0;
-  const statsCount = Number.isFinite(anime?.stats?.episodeCount) ? anime.stats.episodeCount : 0;
-  return Math.max(directCount, listCount, statsCount);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      const floored = Math.floor(parsed);
+      if (floored > maxCount) maxCount = floored;
+    }
+  };
+  consider(anime.episodeCount);
+  consider(anime.episodesCount);
+  consider(anime.episodes_count);
+  const meta = anime.metadata;
+  if (meta) {
+    consider(meta.episodeCount);
+    consider(meta.episodesCount);
+    consider(meta.episodes_count);
+  }
+  const statsCount = anime.stats?.episodeCount;
+  if (Number.isFinite(statsCount) && statsCount > maxCount) maxCount = statsCount;
+  const episodes = anime.episodes;
+  if (Array.isArray(episodes) && episodes.length > 0) {
+    if (episodes.length > maxCount) maxCount = episodes.length;
+    for (let i = 0; i < episodes.length; i += 1) {
+      const parsed = Number(episodes[i]?.episode);
+      if (Number.isFinite(parsed) && parsed > maxCount) maxCount = Math.floor(parsed);
+    }
+  }
+  return maxCount;
 };
 
 const normalizeAnimeData = (animeList: unknown[] = [], { deferSearchIndex = false } = {}) => {
@@ -165,7 +181,9 @@ const normalizeAnimeData = (animeList: unknown[] = [], { deferSearchIndex = fals
       '';
     const normalizedType = anime?.metadata?.type || anime?.type || '';
     const rawCommunityScore = anime?.communityScore ?? anime?.metadata?.score ?? anime?.score;
-    const communityScore = Number.isFinite(Number(rawCommunityScore)) ? Number(rawCommunityScore) : null;
+    const hasCommunityScore = rawCommunityScore !== null && rawCommunityScore !== undefined && rawCommunityScore !== '' && typeof rawCommunityScore !== 'boolean';
+    const parsedCommunityScore = hasCommunityScore ? Number(rawCommunityScore) : Number.NaN;
+    const communityScore = Number.isFinite(parsedCommunityScore) ? parsedCommunityScore : null;
     const source = anime?.metadata ? anime.metadata : anime;
     const resolvedTitle = anime?.metadata ? (anime.metadata.title || anime.title) : anime?.title;
     const shouldBuildSearchIndex = !deferSearchIndex && !existingSearchIndex && !existingSearchText;

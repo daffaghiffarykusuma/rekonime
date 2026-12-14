@@ -67,35 +67,51 @@ const sortAnimeByMetric = (animeList = [], metricKey = 'taste', { scoreForTaste 
   return [...animeList].sort((a, b) => compareRankValues(getValue(a), getValue(b)));
 };
 
+const insertTopK = (top, maxItems, item, compare) => {
+  if (top.length === maxItems && compare(item, top[maxItems - 1]) >= 0) return;
+  let lo = 0;
+  let hi = top.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (compare(item, top[mid]) < 0) hi = mid;
+    else lo = mid + 1;
+  }
+  top.splice(lo, 0, item);
+  if (top.length > maxItems) top.pop();
+};
+
 const selectTopAnimeByMetric = (animeList = [], metricKey = 'taste', limit = 1, { scoreForTaste } = {}) => {
   if (!Array.isArray(animeList) || animeList.length === 0) return [];
-  const maxItems = Math.max(1, limit || 1);
-  if (metricKey === 'taste') {
-    return sortAnimeByMetric(animeList, metricKey, { scoreForTaste }).slice(0, maxItems);
+  if (Number.isFinite(limit) && limit <= 0) return [];
+  const maxItems = Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 1);
+  if (metricKey === 'taste' && typeof scoreForTaste === 'function') {
+    const scored = scoreForTaste(animeList);
+    if (maxItems >= scored.length) {
+      const retention = (anime) => (Number.isFinite(anime?.stats?.retentionScore) ? anime.stats.retentionScore : null);
+      return scored
+        .sort((a, b) => b.tasteScore - a.tasteScore || compareRankValues(retention(a.anime), retention(b.anime)))
+        .map((entry) => entry.anime);
+    }
+    const compareTaste = (a, b) => (
+      b.tasteScore - a.tasteScore
+      || compareRankValues(a.retention, b.retention)
+      || (a.idx - b.idx)
+    );
+    const top = [];
+    for (let i = 0; i < scored.length; i += 1) {
+      const entry = scored[i];
+      const ret = Number.isFinite(entry.anime?.stats?.retentionScore) ? entry.anime.stats.retentionScore : null;
+      insertTopK(top, maxItems, { anime: entry.anime, tasteScore: entry.tasteScore, retention: ret, idx: i }, compareTaste);
+    }
+    return top.map((entry) => entry.anime);
   }
   const getValue = getRankValueGetter(metricKey);
-  const byValue = (a, b) => compareRankValues(a.value, b.value);
+  const byValue = (a, b) => compareRankValues(a.value, b.value) || (a.idx - b.idx);
   const top = [];
-
   for (let i = 0; i < animeList.length; i += 1) {
     const anime = animeList[i];
-    const value = getValue(anime);
-
-    if (top.length < maxItems) {
-      top.push({ anime, value });
-      if (top.length === maxItems) {
-        top.sort(byValue);
-      }
-      continue;
-    }
-
-    if (compareRankValues(value, top[top.length - 1].value) >= 0) continue;
-    top[top.length - 1] = { anime, value };
-    top.sort(byValue);
+    insertTopK(top, maxItems, { anime, value: getValue(anime), idx: i }, byValue);
   }
-
-  // Fewer titles than the limit never reached the sort above.
-  if (top.length < maxItems) top.sort(byValue);
   return top.map((entry) => entry.anime);
 };
 
@@ -127,12 +143,27 @@ const cloneFilterMap = (map, fallback = getDefaultActiveFilters()) => {
   return next;
 };
 
-const parseFilterParamValues = (values) => {
+const parseFilterParamValues = (values, knownOptions = []) => {
   if (!Array.isArray(values)) return [];
-  return values
-    .flatMap(value => String(value || '').split(','))
-    .map(value => value.trim())
-    .filter(Boolean);
+  const knownLower = Array.isArray(knownOptions) && knownOptions.length > 0
+    ? new Set(knownOptions.map((opt) => String(opt).trim().toLowerCase()))
+    : null;
+  const result = [];
+  for (let i = 0; i < values.length; i += 1) {
+    const raw = String(values[i] || '').trim();
+    if (!raw) continue;
+    // Preserve exact known facet values that themselves contain commas (e.g. "Studio A, Inc.").
+    if (knownLower && knownLower.has(raw.toLowerCase())) {
+      result.push(raw);
+      continue;
+    }
+    const parts = raw.split(',');
+    for (let j = 0; j < parts.length; j += 1) {
+      const part = parts[j].trim();
+      if (part) result.push(part);
+    }
+  }
+  return result;
 };
 
 const normalizeFilterValues = (type, values, filterOptions = {}) => {
@@ -164,7 +195,7 @@ const getFiltersFromUrl = (sourceUrl, { filterOptions = {}, fallbackHref = '' } 
   try {
     const url = new URL(sourceUrl || fallbackHref);
     Object.entries(FILTER_PARAM_MAP).forEach(([type, param]) => {
-      const values = parseFilterParamValues(url.searchParams.getAll(param));
+      const values = parseFilterParamValues(url.searchParams.getAll(param), filterOptions?.[type]);
       filters[type] = normalizeFilterValues(type, values, filterOptions);
     });
   } catch (error) {
@@ -187,10 +218,11 @@ const areFiltersEqual = (left, right, filterTypes = FILTER_TYPES) => {
   for (const type of filterTypes) {
     const a = Array.isArray(left?.[type]) ? left[type] : [];
     const b = Array.isArray(right?.[type]) ? right[type] : [];
-    if (a.length !== b.length) return false;
     const setA = new Set(a.map(value => String(value).toLowerCase()));
-    for (const value of b) {
-      if (!setA.has(String(value).toLowerCase())) return false;
+    const setB = new Set(b.map(value => String(value).toLowerCase()));
+    if (setA.size !== setB.size) return false;
+    for (const value of setB) {
+      if (!setA.has(value)) return false;
     }
   }
   return true;
@@ -230,7 +262,7 @@ const getActiveFilterGroups = (activeFilters, filterTypeLabels = FILTER_TYPE_LAB
     if (cleaned.length === 0) return;
     groups.push({
       type,
-      label: filterTypeLabels[type] || type,
+      label: Object.prototype.hasOwnProperty.call(filterTypeLabels, type) ? filterTypeLabels[type] : type,
       values: cleaned
     });
   });
@@ -287,11 +319,15 @@ const extractFilterOptions = (animeData = []) => {
   });
 
   const seasonOrder = { Winter: 0, Spring: 1, Summer: 2, Fall: 3 };
+  const seasonRank = (name) => (Object.prototype.hasOwnProperty.call(seasonOrder, name) ? seasonOrder[name] : -1);
   const sortedSeasonYears = [...seasonYears].sort((a, b) => {
     const [seasonA, yearA] = a.split(' ');
     const [seasonB, yearB] = b.split(' ');
-    if (yearA !== yearB) return parseInt(yearB, 10) - parseInt(yearA, 10);
-    return seasonOrder[seasonB] - seasonOrder[seasonA];
+    const numA = parseInt(yearA, 10) || 0;
+    const numB = parseInt(yearB, 10) || 0;
+    if (numA !== numB) return numB - numA;
+    const rankDiff = seasonRank(seasonB) - seasonRank(seasonA);
+    return rankDiff !== 0 ? rankDiff : a.localeCompare(b);
   });
 
   return {
@@ -309,32 +345,51 @@ const hasActiveFilters = (activeFilters) => Object.values(activeFilters || {}).s
   Array.isArray(values) && values.length > 0
 );
 
-const matchesActiveFilters = (anime, activeFilters = {}) => {
-  if (activeFilters.seasonYear?.length > 0) {
-    const animeSeasonYear = `${anime?.season} ${anime?.year}`;
-    if (!activeFilters.seasonYear.includes(animeSeasonYear)) return false;
+const compileActiveFilters = (activeFilters = {}) => ({
+  seasonYear: activeFilters.seasonYear?.length > 0 ? new Set(activeFilters.seasonYear.map(String)) : null,
+  year: activeFilters.year?.length > 0 ? new Set(activeFilters.year.map(String)) : null,
+  studio: activeFilters.studio?.length > 0 ? new Set(activeFilters.studio) : null,
+  source: activeFilters.source?.length > 0 ? new Set(activeFilters.source) : null,
+  genres: activeFilters.genres?.length > 0 ? activeFilters.genres : null,
+  themes: activeFilters.themes?.length > 0 ? activeFilters.themes : null,
+  demographic: activeFilters.demographic?.length > 0 ? new Set(activeFilters.demographic) : null
+});
+
+const matchesCompiledFilters = (anime, compiled) => {
+  if (compiled.seasonYear && !compiled.seasonYear.has(`${anime?.season} ${anime?.year}`)) return false;
+  if (compiled.year && !compiled.year.has(String(anime?.year))) return false;
+  if (compiled.studio) {
+    const studio = anime?.studio;
+    if (Array.isArray(studio)) {
+      let matched = false;
+      for (let i = 0; i < studio.length; i += 1) {
+        if (compiled.studio.has(studio[i])) { matched = true; break; }
+      }
+      if (!matched) return false;
+    } else if (!compiled.studio.has(studio)) {
+      return false;
+    }
   }
-  if (activeFilters.year?.length > 0 && !activeFilters.year.includes(String(anime?.year))) {
-    return false;
+  if (compiled.source && !compiled.source.has(anime?.source)) return false;
+  if (compiled.genres) {
+    const g = anime?.genres;
+    if (!g) return false;
+    for (let i = 0; i < compiled.genres.length; i += 1) {
+      if (!g.includes(compiled.genres[i])) return false;
+    }
   }
-  if (activeFilters.studio?.length > 0) {
-    const animeStudios = Array.isArray(anime?.studio) ? anime.studio : [anime?.studio];
-    if (!animeStudios.some(studio => activeFilters.studio.includes(studio))) return false;
+  if (compiled.themes) {
+    const t = anime?.themes;
+    if (!t) return false;
+    for (let i = 0; i < compiled.themes.length; i += 1) {
+      if (!t.includes(compiled.themes[i])) return false;
+    }
   }
-  if (activeFilters.source?.length > 0 && !activeFilters.source.includes(anime?.source)) {
-    return false;
-  }
-  if (activeFilters.genres?.length > 0) {
-    if (!anime?.genres || !activeFilters.genres.every(genre => anime.genres.includes(genre))) return false;
-  }
-  if (activeFilters.themes?.length > 0) {
-    if (!anime?.themes || !activeFilters.themes.every(theme => anime.themes.includes(theme))) return false;
-  }
-  if (activeFilters.demographic?.length > 0 && !activeFilters.demographic.includes(anime?.demographic)) {
-    return false;
-  }
+  if (compiled.demographic && !compiled.demographic.has(anime?.demographic)) return false;
   return true;
 };
+
+const matchesActiveFilters = (anime, activeFilters = {}) => matchesCompiledFilters(anime, compileActiveFilters(activeFilters));
 
 const prepareSearchQuery = (query) => {
   const normalized = CatalogPayload.normalizeSearchQuery(query);
@@ -358,55 +413,161 @@ const scoreSearchMatch = (index, queryInfo) => {
   const { normalized, loose, compact, tokens } = queryInfo;
   if (!normalized && !loose && !compact) return 0;
   const variants = index.variants || [];
-  const compactVariants = index.compactVariants || [];
-  const tokenSet = index.tokenSet || new Set();
-  if (variants.some(value => value === normalized || value === loose)) return 100;
-  if (variants.some(value => value.startsWith(normalized) || value.startsWith(loose))) return 90;
-  if (variants.some(value => value.includes(normalized) || value.includes(loose))) return 75;
-  const tokenMatch = tokens.length > 0 && tokens.every(token => tokenSet.has(token));
-  if (tokenMatch) return tokens.length > 1 ? 70 : 60;
-  if (compact && compactVariants.some(value => value.includes(compact))) return 55;
+  const vLen = variants.length;
+  for (let i = 0; i < vLen; i += 1) {
+    const v = variants[i];
+    if (v === normalized || v === loose) return 100;
+  }
+  for (let i = 0; i < vLen; i += 1) {
+    const v = variants[i];
+    if (v.startsWith(normalized) || v.startsWith(loose)) return 90;
+  }
+  for (let i = 0; i < vLen; i += 1) {
+    const v = variants[i];
+    if (v.includes(normalized) || v.includes(loose)) return 75;
+  }
+  const tokenSet = index.tokenSet;
+  if (tokens.length > 0 && tokenSet) {
+    let allTokens = true;
+    for (let i = 0; i < tokens.length; i += 1) {
+      if (!tokenSet.has(tokens[i])) { allTokens = false; break; }
+    }
+    if (allTokens) return tokens.length > 1 ? 70 : 60;
+  }
+  if (compact) {
+    const compactVariants = index.compactVariants || [];
+    for (let i = 0; i < compactVariants.length; i += 1) {
+      if (compactVariants[i].includes(compact)) return 55;
+    }
+  }
   return 0;
+};
+
+const searchableBlobCache = new WeakMap();
+
+const getSearchableBlob = (anime) => {
+  const cached = searchableBlobCache.get(anime);
+  if (cached && cached.searchText === anime.searchText && cached.title === anime.title && cached.studio === anime.studio) {
+    return cached;
+  }
+  const parts = [];
+  if (anime.searchText) parts.push(anime.searchText);
+  if (anime.title) parts.push(anime.title);
+  if (anime.titleEnglish) parts.push(anime.titleEnglish);
+  if (anime.titleJapanese) parts.push(anime.titleJapanese);
+  if (anime.studio) parts.push(Array.isArray(anime.studio) ? anime.studio.join(' ') : anime.studio);
+  if (anime.source) parts.push(anime.source);
+  if (anime.demographic) parts.push(anime.demographic);
+  if (Array.isArray(anime.genres) && anime.genres.length) parts.push(anime.genres.join(' '));
+  if (Array.isArray(anime.themes) && anime.themes.length) parts.push(anime.themes.join(' '));
+  const raw = parts.join(' ');
+  const looseText = CatalogPayload.normalizeSearchQuery(raw, { stripPunctuation: true });
+  const compactText = looseText.replace(/\s+/g, '');
+  const entry = { searchText: anime.searchText, title: anime.title, studio: anime.studio, looseText, compactText };
+  searchableBlobCache.set(anime, entry);
+  return entry;
 };
 
 const matchesSearch = (anime, queryInfo) => {
   if (!anime || !queryInfo) return false;
   if (scoreSearchMatch(getSearchIndex(anime), queryInfo) > 0) return true;
-  const searchableText = [
-    anime.searchText,
-    anime.title,
-    anime.titleEnglish,
-    anime.titleJapanese,
-    anime.studio,
-    anime.source,
-    anime.demographic,
-    ...(Array.isArray(anime.genres) ? anime.genres : []),
-    ...(Array.isArray(anime.themes) ? anime.themes : [])
-  ].map(value => String(value || '').trim()).filter(Boolean).join(' ');
-  const looseText = CatalogPayload.normalizeSearchQuery(searchableText, { stripPunctuation: true });
-  const compactText = CatalogPayload.normalizeSearchQuery(searchableText, { stripPunctuation: true, compact: true });
+  const { looseText, compactText } = getSearchableBlob(anime);
   if (queryInfo.loose && looseText.includes(queryInfo.loose)) return true;
   if (queryInfo.compact && compactText.includes(queryInfo.compact)) return true;
-  return queryInfo.tokens.length > 0 && queryInfo.tokens.every(token => looseText.includes(token));
+  const tokens = queryInfo.tokens;
+  if (tokens.length === 0) return false;
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (!looseText.includes(tokens[i])) return false;
+  }
+  return true;
+};
+
+const bigramIndexCache = new WeakMap();
+const BIGRAM_INDEX_THRESHOLD = 200;
+
+const getBigramIndex = (animeData) => {
+  const cached = bigramIndexCache.get(animeData);
+  if (cached && cached.length === animeData.length) return cached.postings;
+  const postings = new Map();
+  const seen = new Set();
+  for (let i = 0; i < animeData.length; i += 1) {
+    const anime = animeData[i];
+    if (!anime) continue;
+    // Ensure title searchIndex is merged into searchText before extracting compactText.
+    getSearchIndex(anime);
+    const { compactText } = getSearchableBlob(anime);
+    const len = compactText.length;
+    if (len < 2) continue;
+    seen.clear();
+    for (let j = 0; j < len - 1; j += 1) {
+      const bg = compactText.slice(j, j + 2);
+      if (seen.has(bg)) continue;
+      seen.add(bg);
+      let bucket = postings.get(bg);
+      if (!bucket) {
+        bucket = [];
+        postings.set(bg, bucket);
+      }
+      bucket.push(anime);
+    }
+  }
+  bigramIndexCache.set(animeData, { length: animeData.length, postings });
+  return postings;
+};
+
+// Returns a sound superset of matching anime (zero false negatives) using the
+// rarest bigram among query tokens (or compact query if no token has length >= 2).
+const getSearchCandidates = (animeData, queryInfo) => {
+  if (animeData.length < BIGRAM_INDEX_THRESHOLD) return animeData;
+  const { tokens, compact } = queryInfo;
+  const probeStrings = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (tokens[i].length >= 2) probeStrings.push(tokens[i]);
+  }
+  if (probeStrings.length === 0) return animeData;
+  const postings = getBigramIndex(animeData);
+  let smallest = null;
+  for (let p = 0; p < probeStrings.length; p += 1) {
+    const s = probeStrings[p];
+    for (let j = 0; j < s.length - 1; j += 1) {
+      const bucket = postings.get(s.slice(j, j + 2));
+      if (!bucket) return [];
+      if (smallest === null || bucket.length < smallest.length) {
+        smallest = bucket;
+        if (smallest.length <= 4) return smallest;
+      }
+    }
+  }
+  return smallest || animeData;
 };
 
 const filterBySearch = (animeData, query) => {
   const trimmed = String(query || '').trim();
   if (trimmed.length < 2) return animeData;
   const queryInfo = prepareSearchQuery(trimmed);
-  return animeData.filter(anime => matchesSearch(anime, queryInfo));
+  const candidates = getSearchCandidates(animeData, queryInfo);
+  const out = [];
+  for (let i = 0; i < candidates.length; i += 1) {
+    if (matchesSearch(candidates[i], queryInfo)) out.push(candidates[i]);
+  }
+  return out;
 };
 
 const findSearchMatches = ({ animeData = [], query = '', limit = 8 } = {}) => {
   const trimmed = String(query || '').trim();
-  if (trimmed.length < 2) return [];
+  if (trimmed.length < 2 || limit <= 0) return [];
   const queryInfo = prepareSearchQuery(trimmed);
-  return animeData
-    .map(anime => ({ anime, score: scoreSearchMatch(getSearchIndex(anime), queryInfo) }))
-    .filter(item => item.score > 0)
-    .sort((a, b) => b.score - a.score || String(a.anime.title || '').localeCompare(String(b.anime.title || '')))
-    .slice(0, limit)
-    .map(item => item.anime);
+  const candidates = getSearchCandidates(animeData, queryInfo);
+  const maxItems = Math.floor(limit);
+  const compare = (a, b) => b.score - a.score || a.title.localeCompare(b.title);
+  const top = [];
+  for (let i = 0; i < candidates.length; i += 1) {
+    const anime = candidates[i];
+    const score = scoreSearchMatch(getSearchIndex(anime), queryInfo);
+    if (score <= 0) continue;
+    insertTopK(top, maxItems, { anime, score, title: String(anime.title || '') }, compare);
+  }
+  return top.map(item => item.anime);
 };
 
 const applyFilters = ({
@@ -414,9 +575,14 @@ const applyFilters = ({
   activeFilters = getDefaultActiveFilters(),
   searchQuery = ''
 } = {}) => {
-  const filteredByFacets = hasActiveFilters(activeFilters)
-    ? animeData.filter(anime => matchesActiveFilters(anime, activeFilters))
-    : animeData;
+  let filteredByFacets = animeData;
+  if (hasActiveFilters(activeFilters)) {
+    const compiled = compileActiveFilters(activeFilters);
+    filteredByFacets = [];
+    for (let i = 0; i < animeData.length; i += 1) {
+      if (matchesCompiledFilters(animeData[i], compiled)) filteredByFacets.push(animeData[i]);
+    }
+  }
   const filteredData = filterBySearch(filteredByFacets, searchQuery);
   return {
     filteredData,
@@ -456,7 +622,7 @@ const buildActiveFilterItems = ({
       active.push({
         type,
         value,
-        label: filterTypeLabels[type] || type
+        label: Object.prototype.hasOwnProperty.call(filterTypeLabels, type) ? filterTypeLabels[type] : type
       });
     });
   });
@@ -633,8 +799,8 @@ const createBrowseViewFiltering = ({
       if (!href) return '';
       const url = new URL(href);
       normalizeHomePath(url);
-      if (trimmed) {
-        url.searchParams.set(SEARCH_PARAM, trimmed);
+      if (searchQuery) {
+        url.searchParams.set(SEARCH_PARAM, searchQuery);
       } else {
         url.searchParams.delete(SEARCH_PARAM);
       }

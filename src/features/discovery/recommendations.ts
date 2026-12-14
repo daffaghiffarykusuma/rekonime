@@ -1,7 +1,11 @@
 // @ts-nocheck
 import { CatalogPayload, getDeclaredEpisodeCount } from '../catalog/catalog-payload.ts';
 import { BrowseFiltering } from './browse-filtering.ts';
-import { prepareDiscoveryCandidates } from './recommendation-eligibility.ts';
+import {
+  buildCompletedSet,
+  getFranchiseReason,
+  isDiscoveryCandidateEligible
+} from './recommendation-eligibility.ts';
 import { getExperienceCues } from './experience-cues.ts';
 import {
   getCommunityScoreClass,
@@ -15,56 +19,77 @@ import {
  * Recommendations module for beginner-friendly anime suggestions
  */
 
+const tagSetCache = new WeakMap();
+const getCachedTagSet = (tags) => {
+  if (!Array.isArray(tags) || tags.length === 0) return EMPTY_SET;
+  let cached = tagSetCache.get(tags);
+  if (!cached) {
+    cached = new Set();
+    for (let i = 0; i < tags.length; i += 1) {
+      const label = String(tags[i] || '').trim();
+      if (label) cached.add(label);
+    }
+    tagSetCache.set(tags, cached);
+  }
+  return cached;
+};
+const EMPTY_SET = new Set();
+
+const themeIndexCache = new WeakMap();
+const getThemeIndex = (animeList) => {
+  let cached = themeIndexCache.get(animeList);
+  if (cached && cached.length === animeList.length) return cached.byTheme;
+  const byTheme = new Map();
+  for (let i = 0; i < animeList.length; i += 1) {
+    const anime = animeList[i];
+    if (!anime) continue;
+    const themes = getCachedTagSet(anime.themes);
+    if (themes.size === 0 || getCachedTagSet(anime.genres).size === 0) continue;
+    for (const theme of themes) {
+      let list = byTheme.get(theme);
+      if (!list) {
+        list = [];
+        byTheme.set(theme, list);
+      }
+      list.push(anime);
+    }
+  }
+  themeIndexCache.set(animeList, { length: animeList.length, byTheme });
+  return byTheme;
+};
+
 const Recommendations = {
   selectTopByScore(animeList, limit, scorer, { minScore = Number.NEGATIVE_INFINITY } = {}) {
     if (!Array.isArray(animeList) || animeList.length === 0) return [];
-    const top = [];
-    const maxItems = Math.max(1, limit);
+    if (!Number.isFinite(limit) || limit <= 0) return [];
+    const maxItems = Math.floor(limit);
+    const bestByGroup = new Map();
 
     for (let i = 0; i < animeList.length; i += 1) {
       const anime = animeList[i];
       const score = scorer(anime);
       if (!Number.isFinite(score) || score < minScore) continue;
-
       const group = anime.franchise?.id || anime.id || anime;
-      const existing = top.findIndex(entry => (entry.anime.franchise?.id || entry.anime.id || entry.anime) === group);
-      if (existing >= 0) {
-        if (score > top[existing].score) {
-          top[existing] = { anime, score };
-          top.sort((a, b) => b.score - a.score);
-        }
-        continue;
+      const existing = bestByGroup.get(group);
+      if (!existing || score > existing.score) {
+        bestByGroup.set(group, { anime, score });
       }
-      if (top.length < maxItems) {
-        top.push({ anime, score });
-        if (top.length === maxItems) {
-          top.sort((a, b) => b.score - a.score);
-        }
-        continue;
-      }
-
-      if (score <= top[top.length - 1].score) continue;
-      top[top.length - 1] = { anime, score };
-      top.sort((a, b) => b.score - a.score);
     }
 
-    return top.sort((a, b) => b.score - a.score);
-  },
-
-  /**
-   * Get recommended anime from episode rating strength and community scores
-   * @param {Array} animeList - Array of anime objects with stats
-   * @param {number} limit - Maximum number of recommendations
-   * @returns {Array} Array of recommended anime with reasons
-   */
-  getRecommendations(animeList, limit = 5) {
-    if (!animeList || animeList.length === 0) return [];
-
-    const top = this.selectTopByScore(animeList, limit, anime => this.scoreAnime(anime));
-    return top.map(entry => ({
-      ...entry.anime,
-      reason: this.getRecommendationReason(entry.anime)
-    }));
+    const top = [];
+    for (const entry of bestByGroup.values()) {
+      if (top.length === maxItems && entry.score <= top[maxItems - 1].score) continue;
+      let lo = 0;
+      let hi = top.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (entry.score > top[mid].score) hi = mid;
+        else lo = mid + 1;
+      }
+      top.splice(lo, 0, entry);
+      if (top.length > maxItems) top.pop();
+    }
+    return top;
   },
 
   getExperienceCues(anime) {
@@ -75,8 +100,12 @@ const Recommendations = {
     limit = 3,
     watchlistEntries = [] as any[]
   } = {}) {
-    animeList = prepareDiscoveryCandidates(animeList, watchlistEntries);
-    const available = this.getRankedPicks(animeList, limit + 1);
+    const completed = buildCompletedSet(watchlistEntries);
+    const eligible = [];
+    for (let i = 0; i < animeList.length; i += 1) {
+      if (isDiscoveryCandidateEligible(animeList[i], completed)) eligible.push(animeList[i]);
+    }
+    const available = this.getRankedPicks(eligible, limit + 1);
     const recommendations = available.slice(0, limit);
 
     return {
@@ -86,109 +115,94 @@ const Recommendations = {
       hasMore: available.length > limit,
       items: recommendations.map(anime => ({
         ...anime,
+        franchiseReason: anime.franchiseReason || getFranchiseReason(anime),
         episodeSummary: this.getEpisodeSummary(anime),
         fitLabel: anime.tasteReason ? 'For your taste' : 'General pick',
-        fitReason: anime.tasteReason || anime.reason || anime.franchiseReason,
+        fitReason: anime.tasteReason || anime.reason || anime.franchiseReason || getFranchiseReason(anime),
         experienceCues: this.getExperienceCues(anime)
       }))
     };
   },
 
-  /**
-   * Get similar anime based on shared genres + themes and score alignment
-   * @param {Array} animeList - Array of anime objects
-   * @param {Object} currentAnime - The anime being viewed
-   * @param {number} limit - Maximum number of results
-   * @returns {Array} Array of similarity results
-   */
-  getSimilarAnime(animeList, currentAnime, limit = 6) {
-    if (!animeList || !currentAnime) return [];
+  getSimilarAnime(animeList, currentAnime, limit = 6, { excludeIds = null, completed = null } = {}) {
+    if (!Array.isArray(animeList) || !currentAnime || !Number.isFinite(limit) || limit <= 0) return [];
 
-    const baseGenres = this.normalizeTagSet(currentAnime.genres);
-    const baseThemes = this.normalizeTagSet(currentAnime.themes);
-
-    if (baseGenres.size === 0 || baseThemes.size === 0) {
-      return [];
-    }
+    const baseGenres = getCachedTagSet(currentAnime.genres);
+    const baseThemes = getCachedTagSet(currentAnime.themes);
+    if (baseGenres.size === 0 || baseThemes.size === 0) return [];
 
     const baseRetention = this.getRetentionScore(currentAnime);
     const baseSatisfaction = this.getMalScore(currentAnime);
     const minSharedGenres = baseGenres.size >= 2 ? 2 : 1;
+    const currentId = currentAnime.id;
+
+    // Candidate lookup via inverted theme index avoids scanning the full catalog.
+    const byTheme = getThemeIndex(animeList);
+    const seen = new Set();
+    const candidates = [];
+    for (const theme of baseThemes) {
+      const bucket = byTheme.get(theme);
+      if (!bucket) continue;
+      for (let i = 0; i < bucket.length; i += 1) {
+        const anime = bucket[i];
+        if (anime.id === currentId || seen.has(anime)) continue;
+        seen.add(anime);
+        candidates.push(anime);
+      }
+    }
 
     const strictMatches = [];
     const relaxedMatches = [];
 
-    animeList
-      .filter(anime => anime && anime.id !== currentAnime.id)
-      .forEach(anime => {
-        const sharedGenres = this.getSharedTags(baseGenres, anime.genres);
-        const sharedThemes = this.getSharedTags(baseThemes, anime.themes);
+    for (let i = 0; i < candidates.length; i += 1) {
+      const anime = candidates[i];
+      if (excludeIds && excludeIds.has(anime.id)) continue;
+      if (completed && !isDiscoveryCandidateEligible(anime, completed)) continue;
 
-        if (sharedGenres.length === 0 || sharedThemes.length === 0) {
-          return;
-        }
+      const candidateGenres = getCachedTagSet(anime.genres);
+      const sharedGenres = [];
+      for (const g of candidateGenres) if (baseGenres.has(g)) sharedGenres.push(g);
+      if (sharedGenres.length === 0) continue;
 
-        const candidateGenres = this.normalizeTagSet(anime.genres);
-        const candidateThemes = this.normalizeTagSet(anime.themes);
+      const candidateThemes = getCachedTagSet(anime.themes);
+      const sharedThemes = [];
+      for (const t of candidateThemes) if (baseThemes.has(t)) sharedThemes.push(t);
+      if (sharedThemes.length === 0) continue;
 
-        const similarityScore = this.computeSimilarityScore(
-          baseGenres,
-          candidateGenres,
-          baseThemes,
-          candidateThemes
-        );
+      const genreScore = sharedGenres.length / (baseGenres.size + candidateGenres.size - sharedGenres.length);
+      const themeScore = sharedThemes.length / (baseThemes.size + candidateThemes.size - sharedThemes.length);
+      const similarityScore = (genreScore + themeScore) / 2;
 
-        const retentionAlignment = this.computeAlignmentScore(
-          baseRetention,
-          this.getRetentionScore(anime),
-          100
-        );
-        const satisfactionAlignment = this.computeAlignmentScore(
-          baseSatisfaction,
-          this.getMalScore(anime),
-          10
-        );
-        const alignmentScore = this.combineAlignmentScores(
-          retentionAlignment,
-          satisfactionAlignment
-        );
+      const retentionAlignment = this.computeAlignmentScore(baseRetention, this.getRetentionScore(anime), 100);
+      const satisfactionAlignment = this.computeAlignmentScore(baseSatisfaction, this.getMalScore(anime), 10);
+      const alignmentScore = this.combineAlignmentScores(retentionAlignment, satisfactionAlignment);
+      const compositeScore = (similarityScore * 0.6) + (alignmentScore * 0.4);
 
-        const compositeScore = (similarityScore * 0.6) + (alignmentScore * 0.4);
+      const entry = {
+        anime,
+        sharedGenres,
+        sharedThemes,
+        retentionAlignment,
+        satisfactionAlignment,
+        similarityScore,
+        score: compositeScore
+      };
 
-        const entry = {
-          anime,
-          sharedGenres,
-          sharedThemes,
-          retentionAlignment,
-          satisfactionAlignment,
-          similarityScore,
-          score: compositeScore
-        };
-
-        if (sharedGenres.length >= minSharedGenres) {
-          strictMatches.push(entry);
-        } else {
-          relaxedMatches.push(entry);
-        }
-      });
+      if (sharedGenres.length >= minSharedGenres) strictMatches.push(entry);
+      else relaxedMatches.push(entry);
+    }
 
     const byScore = (a, b) => b.score - a.score;
     strictMatches.sort(byScore);
+    if (strictMatches.length >= limit) return strictMatches.slice(0, limit);
     relaxedMatches.sort(byScore);
-
     return strictMatches.concat(relaxedMatches).slice(0, limit);
   },
 
-  /**
-   * Score anime for recommendations
-   * @param {Object} anime - Anime object with stats
-   * @returns {number} Composite score
-   */
   scoreAnime(anime) {
-    const retentionScore = anime?.stats?.retentionScore ?? 0;
+    const retentionScore = Number.isFinite(anime?.stats?.retentionScore) ? anime.stats.retentionScore : 0;
     const malSatisfactionScore = Number.isFinite(anime?.communityScore) ? anime.communityScore : 0;
-    const malSatisfactionScaled = malSatisfactionScore * 10;
-    return (retentionScore * 0.75) + (malSatisfactionScaled * 0.25);
+    return (retentionScore * 0.75) + (malSatisfactionScore * 10 * 0.25);
   },
 
   getEpisodeCount(anime) {
@@ -376,10 +390,10 @@ const Recommendations = {
    * @returns {number|null} Finish-rate source score
    */
   getRetentionScore(anime) {
-    const hasEpisodes = this.getEpisodeCount(anime) > 0;
-    if (!hasEpisodes) return null;
     const score = anime?.stats?.retentionScore;
-    return Number.isFinite(score) ? score : null;
+    if (!Number.isFinite(score)) return null;
+    if (anime?.episodeCount > 0 || anime?.stats?.episodeCount > 0 || anime?.episodes?.length > 0) return score;
+    return this.getEpisodeCount(anime) > 0 ? score : null;
   },
 
   // Presentation availability only. A declared episode total is not rating evidence.
@@ -491,7 +505,7 @@ const Recommendations = {
    * Score a pick from episode rating strength, community score, and saved taste
    */
   scorePick(anime) {
-    const retentionScore = anime?.stats?.retentionScore ?? 0;
+    const retentionScore = Number.isFinite(anime?.stats?.retentionScore) ? anime.stats.retentionScore : 0;
     const communityScore = Number.isFinite(anime?.communityScore) ? anime.communityScore : 0;
     const tasteScore = Number.isFinite(anime?.tasteScore) ? anime.tasteScore : 0;
     return (retentionScore * 0.75) + (communityScore * 10 * 0.25) + (tasteScore * 2);
@@ -521,43 +535,47 @@ const Recommendations = {
    * @returns {Object} { recommendations: Array, basedOn: Object }
    */
   getBecauseYouWatched(animeList, watchlistIds, limit = 6, watchlistEntries = [] as any[]) {
-    if (!watchlistIds || watchlistIds.length === 0) {
+    if (!Array.isArray(animeList) || !watchlistIds || watchlistIds.length === 0) {
       return { recommendations: [], basedOn: null };
     }
 
-    // Get watchlist anime data
-    const watchedAnime = watchlistIds
-      .map(id => animeList.find(a => a.id === id))
-      .filter(Boolean);
+    const watchlistSet = new Set(watchlistIds);
+    const byId = new Map();
+    for (let i = 0; i < animeList.length; i += 1) {
+      const a = animeList[i];
+      if (a && watchlistSet.has(a.id)) byId.set(a.id, a);
+    }
+    const watchedAnime = [];
+    for (let i = 0; i < watchlistIds.length; i += 1) {
+      const match = byId.get(watchlistIds[i]);
+      if (match) watchedAnime.push(match);
+    }
 
     if (watchedAnime.length === 0) {
       return { recommendations: [], basedOn: null };
     }
 
-    // Pick a seed anime (most recent watchlist entry or best for recommendations)
     const seedAnime = this.selectSeedAnime(watchedAnime);
+    const completed = buildCompletedSet(watchlistEntries);
+    const similarResults = this.getSimilarAnime(animeList, seedAnime, limit + 5, {
+      excludeIds: watchlistSet,
+      completed
+    });
 
-    // Get recommendations based on seed
-    const similarResults = this.getSimilarAnime(
-      prepareDiscoveryCandidates(animeList, watchlistEntries).filter(a => !watchlistIds.includes(a.id)),
-      seedAnime,
-      limit + 5 // Get extra for filtering
-    );
-
-    // Filter out already watched and rank by relevance
     const franchises = new Set();
-    const filtered = similarResults
-      .filter(r => {
-        const group = r.anime.franchise?.id || r.anime.id;
-        if (watchlistIds.includes(r.anime.id) || franchises.has(group)) return false;
-        franchises.add(group);
-        return true;
-      })
-      .slice(0, limit);
+    const filtered = [];
+    for (let i = 0; i < similarResults.length && filtered.length < limit; i += 1) {
+      const r = similarResults[i];
+      const group = r.anime.franchise?.id || r.anime.id;
+      if (watchlistSet.has(r.anime.id) || franchises.has(group)) continue;
+      franchises.add(group);
+      filtered.push(r);
+    }
 
     return {
       recommendations: filtered.map(r => ({
         ...r.anime,
+        franchiseReason: getFranchiseReason(r.anime),
         reason: this.getPersonalizedReason(r, seedAnime),
         matchDetails: {
           sharedGenres: r.sharedGenres,

@@ -52,10 +52,29 @@ const pickDefaults = (records, { exclude = [] } = {}) => {
   return defaults;
 };
 
+const deepEqual = (a, b) => {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) if (!deepEqual(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i += 1) {
+    const key = keysA[i];
+    if (!hasOwn(b, key) || !deepEqual(a[key], b[key])) return false;
+  }
+  return true;
+};
+
 const omitDefaults = (record, defaults) => {
   const compacted = {};
   for (const [key, value] of Object.entries(record)) {
-    if (hasOwn(defaults, key) && JSON.stringify(value) === JSON.stringify(defaults[key])) continue;
+    if (hasOwn(defaults, key) && deepEqual(value, defaults[key])) continue;
     compacted[key] = value;
   }
   return compacted;

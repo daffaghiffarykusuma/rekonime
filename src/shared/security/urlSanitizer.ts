@@ -70,8 +70,11 @@ const sanitizeUrl = (
   }
 
   try {
+    // Reject scheme-relative shortcuts like "https:foo" that resolve against baseUrl instead of a real host.
+    if (/^https?:/i.test(value) && !/^https?:\/\//i.test(value)) return '';
     const parsed = new URL(value, baseUrl);
-    const protocols = new Set(allowedProtocols);
+    if (parsed.username || parsed.password) return '';
+    const protocols = new Set(allowedProtocols.map((p) => String(p).toLowerCase()));
     if (!protocols.has(parsed.protocol)) return '';
     const normalizedHosts = normalizeAllowedHosts(allowedHosts || []);
     const hostname = parsed.hostname.toLowerCase();

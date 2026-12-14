@@ -247,6 +247,8 @@ const restorePersonalData = (
     inferred: buildTasteProfileFromWatchlist(evidenceEntries)
   });
 
+  const beforeTasteRaw = tasteProfileStore.getPersistedRaw();
+
   if (plan.watchlistEntries && !beginRestoreJournal(storage, tasteProfileStore, watchlistLifecycle)) {
     return { ok: false, reason: 'storage_failure' };
   }
@@ -265,6 +267,10 @@ const restorePersonalData = (
   if (!tasteProfileStore.commitProfile(nextProfile)) {
     if (plan.watchlistEntries) {
       return rollback();
+    }
+    // Profile-only restore: restore exact previous raw state (including removing if previously absent).
+    if (!tasteProfileStore.restorePersistedRaw(beforeTasteRaw)) {
+      return { ok: false, reason: 'rollback_failure' };
     }
     return { ok: false, reason: 'storage_failure' };
   }

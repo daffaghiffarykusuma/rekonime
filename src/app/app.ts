@@ -53,6 +53,23 @@ import { dismissToast as dismissToastNotification, feedbackToastOptions, showToa
 
 // MyAnimeList lists accolades alongside genres; they say nothing about what a show is.
 const NON_GENRE_TAGS = new Set(['Award Winning']);
+const animeByIdCache = new WeakMap();
+const getAnimeById = (animeData, animeId) => {
+  if (!Array.isArray(animeData) || animeData.length === 0) return null;
+  const key = String(animeId ?? '');
+  if (!key) return null;
+  let cached = animeByIdCache.get(animeData);
+  if (!cached || cached.length !== animeData.length) {
+    const map = new Map();
+    for (let i = 0; i < animeData.length; i += 1) {
+      const item = animeData[i];
+      if (item && item.id !== undefined && item.id !== null) map.set(String(item.id), item);
+    }
+    cached = { length: animeData.length, map };
+    animeByIdCache.set(animeData, cached);
+  }
+  return cached.map.get(key) || null;
+};
 const App = {
   ...appSeoMethods,
   animeData: [],
@@ -274,7 +291,7 @@ const App = {
       const dedicatedWatchlistPage = this.isDedicatedWatchlistPage();
       this.watchlistLifecycleRuntime = createWatchlistLifecycleRuntime({
         buildSnapshot: buildWatchlistAnimeSnapshot,
-        getAnime: (animeId) => this.animeData.find(item => item?.id === animeId) || null,
+        getAnime: (animeId) => getAnimeById(this.animeData, animeId),
         getLifecycle: () => this.getWatchlistLifecycle(),
         // Another lifecycle may have written storage underneath this App on the Watchlist page.
         loadBeforeTransition: dedicatedWatchlistPage,
@@ -527,15 +544,6 @@ const App = {
     this.watchlistEntries = lifecycle.load();
   },
 
-  saveWatchlist() {
-    if (typeof window === 'undefined') return false;
-    return this.getWatchlistLifecycle().save();
-  },
-
-  getWatchlistAnime({ statuses } = {}) {
-    return this.getWatchlistLifecycle().getAnimeItems(this.animeData, { statuses });
-  },
-
   getAiringDashboardAnimeItems({ statuses } = {}) {
     return this.getWatchlistLifecycle().getDisplayItems(this.animeData, { statuses });
   },
@@ -560,17 +568,6 @@ const App = {
     );
   },
 
-  async renderAiringDashboard() {
-    if (typeof document === 'undefined') return;
-    const statuses = ['planned', 'watching'];
-    const adapter = this.getAiringDashboardAdapter();
-    const controller = await adapter.getAiringDashboardController();
-    await controller.update({
-      entries: this.getWatchlistLifecycle().getEntries({ statuses }),
-      animeItems: this.getAiringDashboardAnimeItems({ statuses })
-    });
-  },
-
   // Watchlist commands: the Watchlist Lifecycle Runtime applies every effect through its host.
   setWatchStatus(animeId, status, { episodeCount } = {}) {
     return this.getWatchlistLifecycleRuntime().setStatus(animeId, status, { episodeCount })?.compatibilityResult ?? null;
@@ -578,10 +575,6 @@ const App = {
 
   setWatchProgress(animeId, progress, { episodeCount } = {}) {
     return this.getWatchlistLifecycleRuntime().setProgress(animeId, progress, { episodeCount })?.compatibilityResult ?? null;
-  },
-
-  setWatchLoved(animeId, loved) {
-    return this.getWatchlistLifecycleRuntime().setLoved(animeId, loved)?.compatibilityResult ?? null;
   },
 
   toggleWatchLoved(animeId) {
@@ -712,7 +705,7 @@ const App = {
     if (!animeId || this.currentAnimeId !== animeId) return;
     const focusedAction = document.activeElement?.closest?.('[data-action]')?.dataset?.action || '';
     const entry = this.getWatchlistLifecycle().getEntry(animeId);
-    const anime = this.animeData.find(item => item?.id === animeId);
+    const anime = getAnimeById(this.animeData, animeId);
     updateWatchlistControlsElement(document, entry, {
       anime,
       episodeCount: resolveEpisodeTotal(anime, entry?.snapshot)
@@ -2148,7 +2141,7 @@ const App = {
   getDiscoveryShortlist() {
     if (!this.discoveryShortlist) {
       this.discoveryShortlist = createDiscoveryShortlist({
-        findAnime: (animeId) => this.animeData.find(item => String(item?.id) === String(animeId)) || null,
+        findAnime: (animeId) => getAnimeById(this.animeData, animeId),
         getTasteProfile: () => this.getTasteProfileStore(),
         getWatchlistEntries: () => this.getWatchlistLifecycle().getEntries(),
         getWatchlistRuntime: () => this.getWatchlistLifecycleRuntime(),
@@ -2332,7 +2325,7 @@ const App = {
   },
 
   prefetchAnime(animeId) {
-    const anime = this.animeData.find(a => String(a.id) === String(animeId));
+    const anime = getAnimeById(this.animeData, animeId);
     if (!anime) {
       this.prefetchQueue.delete(animeId);
       return;
@@ -2830,88 +2823,39 @@ const App = {
 
   renderSettingsPanel({ includeTitle = true } = {}) {
     const settings = this.getSettings();
-    const autoplayEnabled = Boolean(settings.trailerAutoplay);
-    const dataSaverEnabled = Boolean(settings.dataSaver);
-    const reducedMotionEnabled = Boolean(settings.reducedMotion);
-    const highContrastEnabled = Boolean(settings.highContrast);
-    const largeTextEnabled = Boolean(settings.largeText);
     const tasteProfile = this.getTasteProfileStore().getSettingsSummary();
     const renderChips = (values) => values.length > 0
       ? values.map(value => `<span class="taste-profile-chip">${this.escapeHtml(value)}</span>`).join('')
       : '<span class="taste-profile-empty">None yet</span>';
-    const titleMarkup = includeTitle
-      ? '<div class="filter-section-title">Viewing preferences</div>'
-      : '';
-
-    const sidebarSelector = SidebarPreference.renderSelector();
+    const renderToggle = (key, title, description, ariaLabel) => `
+          <label class="settings-row">
+            <span class="settings-text">
+              <span class="settings-title">${title}</span>
+              <span class="settings-description">${description}</span>
+            </span>
+            <span class="settings-toggle">
+              <input class="settings-toggle-input" type="checkbox" data-setting-key="${key}" ${settings[key] ? 'checked' : ''} aria-label="${ariaLabel}">
+              <span class="settings-toggle-slider" aria-hidden="true"></span>
+            </span>
+          </label>`;
+    const titleMarkup = includeTitle ? '<div class="filter-section-title">Viewing preferences</div>' : '';
 
     return `
       <div class="filter-section settings-section">
         ${titleMarkup}
-        ${sidebarSelector}
-        
-        <!-- Playback Settings -->
+        ${SidebarPreference.renderSelector()}
         <div class="filter-section-title filter-section-title--spaced">Playback</div>
         <div class="settings-list">
-          <label class="settings-row">
-            <span class="settings-text">
-              <span class="settings-title">Autoplay trailers</span>
-              <span class="settings-description">Start trailers automatically while browsing details. Enabled by default on desktop and off on mobile.</span>
-            </span>
-            <span class="settings-toggle">
-              <input class="settings-toggle-input" type="checkbox" data-setting-key="trailerAutoplay" ${autoplayEnabled ? 'checked' : ''} aria-label="Toggle trailer autoplay">
-              <span class="settings-toggle-slider" aria-hidden="true"></span>
-            </span>
-          </label>
-          <label class="settings-row">
-            <span class="settings-text">
-              <span class="settings-title">Data saver</span>
-              <span class="settings-description">Reduce data use by skipping embedded trailers. You can still open the trailer on YouTube when you want it.</span>
-            </span>
-            <span class="settings-toggle">
-              <input class="settings-toggle-input" type="checkbox" data-setting-key="dataSaver" ${dataSaverEnabled ? 'checked' : ''} aria-label="Toggle data saver mode">
-              <span class="settings-toggle-slider" aria-hidden="true"></span>
-            </span>
-          </label>
+          ${renderToggle('trailerAutoplay', 'Autoplay trailers', 'Start trailers automatically while browsing details. Enabled by default on desktop and off on mobile.', 'Toggle trailer autoplay')}
+          ${renderToggle('dataSaver', 'Data saver', 'Reduce data use by skipping embedded trailers. You can still open the trailer on YouTube when you want it.', 'Toggle data saver mode')}
         </div>
-        
-        <!-- Accessibility Settings -->
         <div class="filter-section-title filter-section-title--spaced">Accessibility</div>
         <div class="settings-list">
-          <label class="settings-row">
-            <span class="settings-text">
-              <span class="settings-title">Reduced motion</span>
-              <span class="settings-description">Reduce animations and motion effects for a calmer, easier-to-follow experience.</span>
-            </span>
-            <span class="settings-toggle">
-              <input class="settings-toggle-input" type="checkbox" data-setting-key="reducedMotion" ${reducedMotionEnabled ? 'checked' : ''} aria-label="Toggle reduced motion">
-              <span class="settings-toggle-slider" aria-hidden="true"></span>
-            </span>
-          </label>
-          <label class="settings-row">
-            <span class="settings-text">
-              <span class="settings-title">High contrast</span>
-              <span class="settings-description">Increase visual contrast with stronger edges and fewer decorative effects.</span>
-            </span>
-            <span class="settings-toggle">
-              <input class="settings-toggle-input" type="checkbox" data-setting-key="highContrast" ${highContrastEnabled ? 'checked' : ''} aria-label="Toggle high contrast">
-              <span class="settings-toggle-slider" aria-hidden="true"></span>
-            </span>
-          </label>
-          <label class="settings-row">
-            <span class="settings-text">
-              <span class="settings-title">Large text</span>
-              <span class="settings-description">Increase text size across the interface for easier reading.</span>
-            </span>
-            <span class="settings-toggle">
-              <input class="settings-toggle-input" type="checkbox" data-setting-key="largeText" ${largeTextEnabled ? 'checked' : ''} aria-label="Toggle large text">
-              <span class="settings-toggle-slider" aria-hidden="true"></span>
-            </span>
-          </label>
+          ${renderToggle('reducedMotion', 'Reduced motion', 'Reduce animations and motion effects for a calmer, easier-to-follow experience.', 'Toggle reduced motion')}
+          ${renderToggle('highContrast', 'High contrast', 'Increase visual contrast with stronger edges and fewer decorative effects.', 'Toggle high contrast')}
+          ${renderToggle('largeText', 'Large text', 'Increase text size across the interface for easier reading.', 'Toggle large text')}
         </div>
-
         ${this.renderMalWatchlistImport()}
-
         <h3 class="filter-section-title filter-section-title--spaced" id="taste-profile-heading" tabindex="-1">Taste Profile</h3>
         <div class="taste-profile-panel">
           <p class="settings-description">Recommendation feedback and watchlist history stay editable here.</p>
@@ -2937,8 +2881,6 @@ const App = {
           <p class="settings-description">Restore replaces the saved data included in your backup. MAL import merges progress separately.</p>
           <p class="settings-description">${this.escapeHtml(tasteProfile.hiddenCount)} hidden recommendation ${tasteProfile.hiddenCount === 1 ? 'title' : 'titles'}.</p>
         </div>
-        
-        <!-- Keyboard Shortcuts Hint -->
         <div class="settings-row settings-row--note">
           <span class="settings-text">
             <span class="settings-title">Keyboard shortcuts</span>
@@ -3382,14 +3324,6 @@ const App = {
     });
   },
 
-  teardownVirtualScrolling() {
-    if (this.gridObserver) {
-      this.gridObserver.disconnect();
-      this.gridObserver = null;
-    }
-    this.visibleCardIds.clear();
-  },
-
   /**
    * Load more anime cards
    */
@@ -3429,13 +3363,6 @@ const App = {
     return BrowseFiltering.selectTopAnimeByMetric(animeList, metricKey, limit, {
       scoreForTaste: (list) => this.getTasteProfileStore().scoreForTaste(list)
     });
-  },
-
-  /**
-   * Handle card click
-   */
-  handleCardClick(animeId) {
-    this.showAnimeDetail(animeId);
   },
 
   setupActionDelegates() {

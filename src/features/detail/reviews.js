@@ -877,50 +877,6 @@ const ReviewsService = {
   },
 
   /**
-   * Render loading state
-   * @returns {string} HTML string
-   */
-  renderLoading() {
-    return `
-      <div class="community-reviews">
-        <h3>Community Reviews</h3>
-        <div class="reviews-loading">
-          <div class="loading-spinner"></div>
-          <p>Loading reviews...</p>
-        </div>
-      </div>
-    `;
-  },
-
-  /**
-   * Retry loading reviews for the currently displayed anime
-   * This should be called from the app's action delegate when retry button is clicked
-   * @param {Object} anime - The anime object with malId and title
-   * @param {Function} onSuccess - Callback when retry succeeds
-   * @param {Function} onError - Callback when retry fails
-   * @returns {Promise<void>}
-   */
-  async retryFetchReviews(anime, onSuccess, onError) {
-    if (!anime) return;
-
-    try {
-      const data = await this.fetchReviews(anime.malId, anime.title, true);
-      if (data.error) {
-        if (onError) onError(data);
-      } else {
-        if (onSuccess) onSuccess(data);
-      }
-    } catch (error) {
-      if (Logger?.error) {
-        Logger.error('Retry failed', { error });
-      } else {
-        console.error('Retry failed:', error);
-      }
-      if (onError) onError({ error: true, errorMessage: error.message });
-    }
-  },
-
-  /**
    * Initialize tab switching for reviews section
    * @param {Object} categorizedReviews - Reviews data
    */

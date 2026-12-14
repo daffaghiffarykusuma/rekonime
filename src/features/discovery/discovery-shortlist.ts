@@ -1,4 +1,4 @@
-import { prepareDiscoveryCandidates } from './recommendation-eligibility.ts';
+import { buildCompletedSet, isDiscoveryCandidateEligible } from './recommendation-eligibility.ts';
 import { createDiscoverySession } from './discovery-session.ts';
 
 /**
@@ -83,9 +83,8 @@ const createDiscoveryShortlist = ({
 
   const pickSurprise = (catalog: Anime[] = []) => {
     const source = getTasteProfile().prepareDiscoverySource(catalog, { excludedIds: getExcludedIds() });
-    const eligible = new Set(prepareDiscoveryCandidates(source.map((entry: any) => entry.anime), getWatchlistEntries())
-      .map((anime: Anime) => anime.id));
-    const surprise = discovery.getSurpriseMe(source.filter((entry: any) => eligible.has(entry.anime.id)));
+    const completed = buildCompletedSet(getWatchlistEntries());
+    const surprise = discovery.getSurpriseMe(source.filter((entry: any) => isDiscoveryCandidateEligible(entry.anime, completed)));
     if (!surprise) return null;
     discovery.recordSurprise(surprise.id);
     return surprise;
@@ -101,7 +100,7 @@ const createDiscoveryShortlist = ({
     if (!anime) return { changed: false, announcement: '', focus: null };
     const result = getWatchlistRuntime().selectForLater(anime.id, { episodeCount: getEpisodeCount(anime) });
     if (!result?.changed) return { changed: false, announcement: '', focus: null };
-    chosen = { id: String(anime.id), title: anime.title || 'Title', undoToken: result.undoToken };
+    chosen = { id: String(anime.id).trim(), title: anime.title || 'Title', undoToken: result.undoToken };
     return {
       changed: true,
       announcement: `Saved ${anime.title} to Want to watch. You can undo this selection or view your Watchlist.`,

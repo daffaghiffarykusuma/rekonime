@@ -59,7 +59,7 @@ const normalizeInteger = (value) => {
 
 const normalizeWatchStatus = (value) => {
   const normalized = String(value || '').trim().toLowerCase();
-  return WATCH_STATUS_LABELS[normalized] ? normalized : 'planned';
+  return Object.prototype.hasOwnProperty.call(WATCH_STATUS_LABELS, normalized) ? normalized : 'planned';
 };
 
 const normalizeAnimeRecord = (anime, fallbackId = '') => {
@@ -229,7 +229,10 @@ const formatEpisodeLabel = (episode, totalEpisodes) => {
 };
 
 export const formatCountdownLabel = (targetMs, nowMs = Date.now()) => {
-  const delta = Math.max(0, Number(targetMs || 0) - Number(nowMs || 0));
+  const target = Number(targetMs);
+  const now = Number(nowMs);
+  if (!Number.isFinite(target) || !Number.isFinite(now)) return 'Schedule unavailable';
+  const delta = Math.max(0, target - now);
   const totalMinutes = Math.ceil(delta / 60000);
 
   if (totalMinutes <= 1) return 'in under a minute';
@@ -250,8 +253,12 @@ export const formatCountdownLabel = (targetMs, nowMs = Date.now()) => {
   return `in ${totalDays} days`;
 };
 
+const isValidDateMs = (ms) => Number.isFinite(ms) && Math.abs(ms) <= 8.64e15;
+
 export const formatLocalDateTimeLabel = (targetMs, { locale, timeZone } = {}) => {
-  const date = new Date(targetMs);
+  const ms = Number(targetMs);
+  if (!isValidDateMs(ms)) return 'Schedule unavailable';
+  const date = new Date(ms);
   return new Intl.DateTimeFormat(locale, {
     weekday: 'short',
     month: 'short',
@@ -263,6 +270,7 @@ export const formatLocalDateTimeLabel = (targetMs, { locale, timeZone } = {}) =>
 };
 
 const isSameCalendarDay = (leftMs, rightMs, { timeZone } = {}) => {
+  if (!isValidDateMs(Number(leftMs)) || !isValidDateMs(Number(rightMs))) return false;
   const formatter = new Intl.DateTimeFormat('en-CA', {
     year: 'numeric',
     month: '2-digit',

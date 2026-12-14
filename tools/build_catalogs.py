@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_left, bisect_right
 import json
 import math
 import re
@@ -338,8 +339,8 @@ def raw_to_catalog_percentile(raw: float, quantiles: List[float]) -> float:
 
     Expects a raw value rounded to 2 decimals like the table (calculate_rating_strength does this).
     """
-    below = sum(1 for value in quantiles if value < raw)
-    at_or_below = sum(1 for value in quantiles if value <= raw)
+    below = bisect_left(quantiles, raw)
+    at_or_below = bisect_right(quantiles, raw)
     if at_or_below > below:
         return (below + at_or_below - 1) / 2
     if below == 0:
@@ -349,6 +350,15 @@ def raw_to_catalog_percentile(raw: float, quantiles: List[float]) -> float:
     lower = quantiles[below - 1]
     upper = quantiles[below]
     return (below - 1) + ((raw - lower) / (upper - lower))
+
+
+def _percentile_from_sorted(sorted_values: List[float], percentile: float) -> float:
+    rank = (percentile / 100) * (len(sorted_values) - 1)
+    lower = math.floor(rank)
+    upper = math.ceil(rank)
+    if lower == upper:
+        return sorted_values[lower]
+    return sorted_values[lower] + ((sorted_values[upper] - sorted_values[lower]) * (rank - lower))
 
 
 def build_score_profile_from_scores(scores: Iterable[Any]) -> Dict[str, Any]:
@@ -362,10 +372,11 @@ def build_score_profile_from_scores(scores: Iterable[Any]) -> Dict[str, Any]:
             values.append(parsed)
     if len(values) < 5:
         return {**DEFAULT_SCORE_PROFILE, "sampleSize": len(values), "source": "default"}
+    values.sort()
     return resolve_score_profile({
-        "p35": round_to(clamp(calculate_percentile(values, 35), 1, 5), 2),
-        "p50": round_to(clamp(calculate_percentile(values, 50), 1, 5), 2),
-        "p65": round_to(clamp(calculate_percentile(values, 65), 1, 5), 2),
+        "p35": round_to(clamp(_percentile_from_sorted(values, 35), 1, 5), 2),
+        "p50": round_to(clamp(_percentile_from_sorted(values, 50), 1, 5), 2),
+        "p65": round_to(clamp(_percentile_from_sorted(values, 65), 1, 5), 2),
         "sampleSize": len(values),
         "source": "derived",
     })
@@ -656,13 +667,20 @@ def detect_shark_jump(episodes: List[Dict[str, Any]], window_size: int = 3) -> O
     if len(episodes) < window_size * 2:
         return None
     rolling = calculate_rolling_average(episodes, window_size)
-    for index in range(1, len(rolling)):
-        drop = rolling[index - 1]["rollingAvg"] - rolling[index]["rollingAvg"]
+    m = len(rolling)
+    if m < 2:
+        return None
+    total = sum(row["rollingAvg"] for row in rolling)
+    prefix = rolling[0]["rollingAvg"]
+    for index in range(1, m):
+        curr = rolling[index]["rollingAvg"]
+        drop = rolling[index - 1]["rollingAvg"] - curr
         if drop > 0.8:
-            remaining_avg = sum(row["rollingAvg"] for row in rolling[index:]) / (len(rolling) - index)
-            pre_avg = sum(row["rollingAvg"] for row in rolling[:index]) / index
+            pre_avg = prefix / index
+            remaining_avg = (total - prefix) / (m - index)
             if pre_avg - remaining_avg > 0.6:
                 return {"episode": rolling[index]["episode"], "dropAmount": round_to(drop, 2)}
+        prefix += curr
     return None
 
 

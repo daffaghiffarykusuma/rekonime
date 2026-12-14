@@ -24,9 +24,11 @@ const isWatchlistEntry = (value) => (
   && isNonEmptyString(value.id)
   && ['planned', 'watching', 'completed', 'dropped'].includes(value.status)
   && Number.isInteger(value.progress)
+  && value.progress >= 0
   && isFiniteNumber(value.updatedAt)
-  && optional(value, 'startedAt', isFiniteNumber)
-  && optional(value, 'completedAt', isFiniteNumber)
+  && value.updatedAt >= 0
+  && optional(value, 'startedAt', v => isFiniteNumber(v) && v >= 0)
+  && optional(value, 'completedAt', v => isFiniteNumber(v) && v >= 0)
   && optional(value, 'snapshot', isSnapshot)
 );
 
@@ -99,7 +101,7 @@ const validators = {
 
 const SchemaValidator = {
   validate(key, value) {
-    return validators[key]?.(value) ?? true;
+    return hasOwn(validators, key) ? Boolean(validators[key](value)) : true;
   }
 };
 

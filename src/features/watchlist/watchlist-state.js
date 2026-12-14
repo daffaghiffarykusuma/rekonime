@@ -52,43 +52,18 @@ const normalizeSnapshotStats = (stats) => {
   };
 };
 
-const buildAnimeSnapshot = (anime, { placeholderCover = '', requireCover = true } = {}) => {
-  if (!anime) return null;
-  const id = normalizeWatchId(anime.id);
-  if (!id) return null;
-  const cover = String(anime.cover || '').trim() || placeholderCover;
-  if (requireCover && !cover) return null;
-  return {
-    id,
-    // A blank title would fail snapshot validation and reject a whole MAL import.
-    title: String(anime.title || '').trim() ? String(anime.title) : 'Unknown title',
-    titleEnglish: anime.titleEnglish || '',
-    titleJapanese: anime.titleJapanese || '',
-    malId: Number.isFinite(Number(anime.malId)) ? Number(anime.malId) : null,
-    anilistId: Number.isFinite(Number(anime.anilistId)) ? Number(anime.anilistId) : null,
-    cover,
-    year: anime.year || null,
-    season: anime.season || '',
-    studio: normalizeSnapshotStudio(anime.studio),
-    type: anime.type || '',
-    source: anime.source || '',
-    demographic: anime.demographic || '',
-    genres: Array.isArray(anime.genres) ? [...anime.genres] : [],
-    themes: Array.isArray(anime.themes) ? [...anime.themes] : [],
-    communityScore: Number.isFinite(anime.communityScore) ? anime.communityScore : null,
-    stats: normalizeSnapshotStats(anime.stats || anime.statsSnapshot || null)
-  };
-};
-
-const normalizeWatchlistSnapshot = (item, { fallbackId = '', placeholderCover = '', requireCover = true } = {}) => {
+const normalizeWatchlistSnapshot = (item, { fallbackId = '', placeholderCover = '', requireCover = true, preserveTitleWhitespace = false } = {}) => {
   if (!item || typeof item !== 'object') return null;
   const id = normalizeWatchId(item.id || fallbackId);
   if (!id) return null;
   const cover = String(item.cover || '').trim() || placeholderCover;
   if (requireCover && !cover) return null;
+  const rawTitle = String(item.title || '');
+  const trimmedTitle = rawTitle.trim();
   return {
     id,
-    title: String(item.title || '').trim() || 'Unknown title',
+    // A blank title would fail snapshot validation and reject a whole MAL import.
+    title: trimmedTitle ? (preserveTitleWhitespace ? rawTitle : trimmedTitle) : 'Unknown title',
     titleEnglish: item.titleEnglish || '',
     titleJapanese: item.titleJapanese || '',
     malId: Number.isFinite(Number(item.malId)) ? Number(item.malId) : null,
@@ -106,6 +81,10 @@ const normalizeWatchlistSnapshot = (item, { fallbackId = '', placeholderCover = 
     stats: normalizeSnapshotStats(item.stats || item.statsSnapshot || null)
   };
 };
+
+const buildAnimeSnapshot = (anime, { placeholderCover = '', requireCover = true } = {}) => (
+  normalizeWatchlistSnapshot(anime, { placeholderCover, requireCover, preserveTitleWhitespace: true })
+);
 
 const buildWatchlistEntry = ({
   id,
@@ -499,7 +478,6 @@ const createWatchlistLifecycle = ({
   const commitEntries = (nextEntries) => {
     if (!(nextEntries instanceof Map)) return false;
     try {
-      JSON.stringify([...nextEntries.values()]);
       const normalizedEntries = new Map();
       for (const [id, entry] of nextEntries) {
         if (!entry || !WATCH_STATUS_VALUES.includes(entry.status) || !Number.isSafeInteger(entry.progress)
@@ -513,7 +491,7 @@ const createWatchlistLifecycle = ({
         updatedAt: now(),
         entries: [...normalizedEntries.values()]
       };
-      try { JSON.stringify(payload); } catch { return false; }
+      JSON.stringify([...nextEntries.values()]);
       const previousRaw = readStorageRaw(storage, storageKey) || null;
       if (!writeStorageJSON(storage, storageKey, payload, { allowMemory: false })) {
         const currentRaw = readStorageRaw(storage, storageKey) || null;
@@ -606,13 +584,14 @@ const createWatchlistLifecycle = ({
     const legacy = getLegacyPayload();
     if (!legacy || legacy.ids.length === 0) return { changed: false, removedLegacy: false };
     let changed = false;
+    const candidate = new Map(watchlistEntries);
 
     legacy.ids.forEach((id) => {
-      if (watchlistEntries.has(id)) {
-        const existing = watchlistEntries.get(id);
+      if (candidate.has(id)) {
+        const existing = candidate.get(id);
         const snapshot = legacy.items.get(id);
         if (existing && !existing.snapshot && snapshot) {
-          watchlistEntries.set(id, { ...existing, snapshot });
+          candidate.set(id, { ...existing, snapshot });
           changed = true;
         }
         return;
@@ -624,19 +603,21 @@ const createWatchlistLifecycle = ({
         snapshot: legacy.items.get(id) || null
       }, options());
       if (!entry) return;
-      watchlistEntries.set(id, entry);
+      candidate.set(id, entry);
       changed = true;
     });
 
     legacy.items.forEach((snapshot, id) => {
-      if (watchlistEntries.has(id)) return;
+      if (candidate.has(id)) return;
       const entry = buildWatchlistEntry({ id, status: 'planned', progress: 0, snapshot }, options());
       if (!entry) return;
-      watchlistEntries.set(id, entry);
+      candidate.set(id, entry);
       changed = true;
     });
 
-    if (changed) save();
+    if (changed && !commitEntries(candidate)) {
+      return { changed: false, removedLegacy: false };
+    }
     const removedLegacy = removeStorageItem(storage, legacyStorageKey);
     return { changed, removedLegacy };
   };
@@ -665,11 +646,14 @@ const createWatchlistLifecycle = ({
     if (!key || watchlistEntries.has(key)) return { changed: false, entry: getEntry(key), id: key, operation: 'ensure' };
     const entry = buildWatchlistEntry({ id: key, status, progress, snapshot }, options());
     if (!entry) return { changed: false, entry: null, id: key, operation: 'ensure' };
-    watchlistEntries.set(key, entry);
-    save();
+    const candidate = new Map(watchlistEntries);
+    candidate.set(key, entry);
+    if (!commitEntries(candidate)) {
+      return { changed: false, entry: null, id: key, operation: 'ensure', reason: 'storage-failed' };
+    }
     return {
       changed: true,
-      entry,
+      entry: getEntry(key),
       id: key,
       removed: false,
       operation: 'ensure',
@@ -723,8 +707,9 @@ const createWatchlistLifecycle = ({
       if (!entry.startedAt) entry.startedAt = timestamp;
       if (nextStatus === 'completed') {
         entry.completedAt = timestamp;
-        if (Number.isFinite(episodeCount) && episodeCount > 0) {
-          entry.progress = Math.max(normalizeWatchProgress(entry.progress), episodeCount);
+        const maxEpisodes = Number.isFinite(episodeCount) && episodeCount > 0 ? Math.floor(episodeCount) : 0;
+        if (maxEpisodes > 0) {
+          entry.progress = Math.max(normalizeWatchProgress(entry.progress), maxEpisodes);
         }
       } else {
         delete entry.completedAt;
@@ -762,7 +747,7 @@ const createWatchlistLifecycle = ({
     if (!key) return { changed: false, entry: null, id: key, operation: 'progress' };
     const timestamp = now();
     const normalized = normalizeWatchProgress(progress);
-    const maxEpisodes = Number.isFinite(episodeCount) && episodeCount > 0 ? episodeCount : null;
+    const maxEpisodes = Number.isFinite(episodeCount) && episodeCount > 0 ? Math.floor(episodeCount) : null;
     const clamped = maxEpisodes ? Math.min(normalized, maxEpisodes) : normalized;
 
     let entry = watchlistEntries.get(key);
@@ -797,11 +782,14 @@ const createWatchlistLifecycle = ({
       entry.completedAt = entry.completedAt || timestamp;
     }
 
-    watchlistEntries.set(key, entry);
-    save();
+    const candidate = new Map(watchlistEntries);
+    candidate.set(key, entry);
+    if (!commitEntries(candidate)) {
+      return { changed: false, entry: previousEntry, id: key, operation: 'progress', reason: 'storage-failed' };
+    }
     return {
       changed: true,
-      entry,
+      entry: getEntry(key),
       removed: false,
       id: key,
       operation: 'progress',
@@ -845,11 +833,14 @@ const createWatchlistLifecycle = ({
       if (normalizedSnapshot) entry.snapshot = normalizedSnapshot;
     }
 
-    watchlistEntries.set(key, entry);
-    save();
+    const candidate = new Map(watchlistEntries);
+    candidate.set(key, entry);
+    if (!commitEntries(candidate)) {
+      return { changed: false, entry: previousEntry, id: key, operation: 'affinity', reason: 'storage-failed' };
+    }
     return {
       changed: true,
-      entry,
+      entry: getEntry(key),
       removed: false,
       id: key,
       operation: 'affinity',
