@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { BrowseFiltering, createBrowseViewFiltering } from '../../src/features/discovery/browse-filtering.ts';
 
 // Property-based tests locking in historical bug fixes (97c129a, cfacaee) and

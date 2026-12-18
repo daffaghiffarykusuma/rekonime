@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { Recommendations } from '../../src/features/discovery/recommendations.ts';
 import { createDiscoveryShortlist } from '../../src/features/discovery/discovery-shortlist.ts';
 import { createDiscoverySession } from '../../src/features/discovery/discovery-session.ts';

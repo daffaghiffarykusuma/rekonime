@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { restorePersonalData } from '../../src/features/preferences/personal-data-restore.ts';
 import { createTasteProfileStore } from '../../src/features/preferences/taste-profile.ts';
 import { createWatchlistLifecycle } from '../../src/features/watchlist/watchlist-state.js';

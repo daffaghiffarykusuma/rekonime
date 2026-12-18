@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { sanitizeUrl, sanitizeImageUrl } from '../../src/shared/security/urlSanitizer.ts';
 
 const EDGE_CASE_URLS = [

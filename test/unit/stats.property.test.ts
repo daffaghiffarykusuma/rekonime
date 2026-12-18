@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { Stats } from '../../src/features/discovery/stats.ts';
 import { getRatingSignals } from '../../src/features/discovery/rating-evidence.ts';
 import { Recommendations } from '../../src/features/discovery/recommendations.ts';
