@@ -83,20 +83,24 @@ const computeRollingAverage = (episodes, windowSize = 3) => {
 const detectSharkJumpFromRolling = (rolling) => {
   const m = rolling.length;
   if (m < 2) return null;
+  // Rolling averages are rounded to hundredths; integer-cent prefix sums avoid
+  // IEEE-754 subtraction drift at the exact 0.80 / 0.60 threshold boundaries.
   let total = 0;
-  for (let i = 0; i < m; i += 1) total += rolling[i].rollingAvg;
-  let prefix = rolling[0].rollingAvg;
+  for (let i = 0; i < m; i += 1) total += Math.round(rolling[i].rollingAvg * 100);
+  let prev = Math.round(rolling[0].rollingAvg * 100);
+  let prefix = prev;
   for (let i = 1; i < m; i += 1) {
-    const curr = rolling[i].rollingAvg;
-    const drop = rolling[i - 1].rollingAvg - curr;
-    if (drop > 0.8) {
-      const preDropAvg = prefix / i;
-      const remainingAvg = (total - prefix) / (m - i);
-      if (preDropAvg - remainingAvg > 0.6) {
-        return { episode: rolling[i].episode, dropAmount: round2(drop) };
+    const curr = Math.round(rolling[i].rollingAvg * 100);
+    const dropCents = prev - curr;
+    if (dropCents > 80) {
+      const remCount = m - i;
+      const suffix = total - prefix;
+      if (prefix * remCount - suffix * i > 60 * i * remCount) {
+        return { episode: rolling[i].episode, dropAmount: dropCents / 100 };
       }
     }
     prefix += curr;
+    prev = curr;
   }
   return null;
 };

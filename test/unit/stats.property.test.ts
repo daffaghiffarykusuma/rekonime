@@ -109,16 +109,26 @@ test('property: O(E) detectSharkJump matches quadratic reference and calculateAl
   const referenceSharkJump = (episodes: Array<{ episode: number; score: number }>, windowSize = 3) => {
     if (episodes.length < windowSize * 2) return null;
     const rolling = Stats.calculateRollingAverage(episodes, windowSize);
+    const cents = rolling.map((r: { rollingAvg: number }) => Math.round(r.rollingAvg * 100));
     for (let i = 1; i < rolling.length; i += 1) {
-      const drop = rolling[i - 1].rollingAvg - rolling[i].rollingAvg;
-      if (drop > 0.8) {
-        const rem = rolling.slice(i).reduce((s, r) => s + r.rollingAvg, 0) / (rolling.length - i);
-        const pre = rolling.slice(0, i).reduce((s, r) => s + r.rollingAvg, 0) / i;
-        if (pre - rem > 0.6) return { episode: rolling[i].episode, dropAmount: Math.round(drop * 100) / 100 };
+      const dropCents = cents[i - 1]! - cents[i]!;
+      if (dropCents > 80) {
+        const remCount = rolling.length - i;
+        const remSum = cents.slice(i).reduce((s: number, c: number) => s + c, 0);
+        const preSum = cents.slice(0, i).reduce((s: number, c: number) => s + c, 0);
+        if (preSum * remCount - remSum * i > 60 * i * remCount) {
+          return { episode: rolling[i].episode, dropAmount: dropCents / 100 };
+        }
       }
     }
     return null;
   };
+
+  // Regression: exact preDropAvg - remainingAvg === 0.60 boundary (2.90 - 2.30) must not trigger.
+  const exactBoundary = [2.87, 3.18, 4.53, 1.57, 1.05, 4.6, 2.84, 2.03, 2.02]
+    .map((score, idx) => ({ episode: idx + 1, score }));
+  assert.equal(Stats.detectSharkJump(exactBoundary, 3), null);
+  assert.equal(referenceSharkJump(exactBoundary, 3), null);
 
   fc.assert(fc.property(numberedSeriesArb, (episodes) => {
     assert.deepEqual(Stats.detectSharkJump(episodes, 3), referenceSharkJump(episodes, 3));

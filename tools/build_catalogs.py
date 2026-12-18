@@ -670,16 +670,17 @@ def detect_shark_jump(episodes: List[Dict[str, Any]], window_size: int = 3) -> O
     m = len(rolling)
     if m < 2:
         return None
-    total = sum(row["rollingAvg"] for row in rolling)
-    prefix = rolling[0]["rollingAvg"]
+    cents = [round(row["rollingAvg"] * 100) for row in rolling]
+    total = sum(cents)
+    prefix = cents[0]
     for index in range(1, m):
-        curr = rolling[index]["rollingAvg"]
-        drop = rolling[index - 1]["rollingAvg"] - curr
-        if drop > 0.8:
-            pre_avg = prefix / index
-            remaining_avg = (total - prefix) / (m - index)
-            if pre_avg - remaining_avg > 0.6:
-                return {"episode": rolling[index]["episode"], "dropAmount": round_to(drop, 2)}
+        curr = cents[index]
+        drop_cents = cents[index - 1] - curr
+        if drop_cents > 80:
+            rem_count = m - index
+            suffix = total - prefix
+            if prefix * rem_count - suffix * index > 60 * index * rem_count:
+                return {"episode": rolling[index]["episode"], "dropAmount": drop_cents / 100}
         prefix += curr
     return None
 
