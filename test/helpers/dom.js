@@ -1,12 +1,4 @@
-import { createRequire } from 'node:module';
 import { JSDOM } from 'jsdom';
-
-// Bun 1.4.5's built-in `undici` shim omits `interceptors.decompress`, which jsdom 31.3+ expects.
-const require = createRequire(import.meta.url);
-const undici = require('undici');
-if (undici?.interceptors && typeof undici.interceptors.decompress !== 'function') {
-  undici.interceptors.decompress = require('undici/lib/interceptor/decompress.js');
-}
 
 const defaultHtml = `<!doctype html>
 <html>
